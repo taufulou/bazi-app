@@ -155,8 +155,8 @@ export const READING_TYPE_META: Record<ReadingType, {
     themeColor: '#9C27B0',
     creditCost: 3,
     description: {
-      'zh-TW': '預測您今年的運勢變化，掌握每月吉凶',
-      'zh-CN': '预测您今年的运势变化，掌握每月吉凶',
+      'zh-TW': '分析您今年的運勢變化，了解每月重點',
+      'zh-CN': '分析您今年的运势变化，了解每月重点',
     },
     image: '/features/annual.webp',
   },
@@ -184,10 +184,10 @@ export const READING_TYPE_META: Record<ReadingType, {
     themeColor: '#E91E63',
     creditCost: 3,
     description: {
-      // Trimmed 33→25 chars to fit the home card's 2-line clamp in full
+      // Short enough to fit the home card's 2-line clamp in full
       // (~13-14 CJK per line at 15pt). NOTE: shared with web — keep ≤27 chars.
-      'zh-TW': '深度剖析先天桃花運，精準預測感情好壞年份與婚配建議',
-      'zh-CN': '深度剖析先天桃花运，精准预测感情好坏年份与婚配建议',
+      'zh-TW': '剖析先天桃花運、感情起伏年份與婚配建議',
+      'zh-CN': '剖析先天桃花运、感情起伏年份与婚配建议',
     },
     image: '/features/love.webp',
   },
@@ -211,8 +211,8 @@ export const READING_TYPE_META: Record<ReadingType, {
     themeColor: '#FF5722',
     creditCost: 3,
     description: {
-      'zh-TW': '比較兩人八字，分析感情或事業合作的契合度',
-      'zh-CN': '比较两人八字，分析感情或事业合作的契合度',
+      'zh-TW': '比較兩人八字，分析感情的契合度',
+      'zh-CN': '比较两人八字，分析感情的契合度',
     },
     image: '/features/compatibility.webp',
   },

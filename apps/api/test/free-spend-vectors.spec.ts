@@ -14,10 +14,27 @@
  */
 import { UsersService } from '../src/users/users.service';
 import { ClerkWebhookController } from '../src/webhooks/clerk-webhook.controller';
-import {
-  resolveSignupCredits,
-  SIGNUP_BONUS_CREDITS,
-} from '../src/common/signup-bonus';
+import * as signupBonus from '../src/common/signup-bonus';
+
+const { resolveSignupCredits, SIGNUP_BONUS_CREDITS } = signupBonus;
+
+// The bonus has been 0 since 2026-11-25. The anti-farming rule and the insert
+// sites' wiring stay tested at a non-zero amount, so a future bonus cannot come
+// back without them: `resolveSignupCredits` runs for real, at `mockBonus`.
+let mockBonus: number | undefined;
+jest.mock('../src/common/signup-bonus', () => {
+  const actual = jest.requireActual('../src/common/signup-bonus');
+  return {
+    ...actual,
+    resolveSignupCredits: jest.fn((prisma: unknown, id: string, bonus?: number) =>
+      actual.resolveSignupCredits(prisma, id, bonus ?? mockBonus),
+    ),
+  };
+});
+beforeEach(() => {
+  mockBonus = undefined;
+});
+const BONUS = 3;
 
 const CLERK = 'user_clerk_abc';
 const USER_ID = 'db-uuid-1';
@@ -85,10 +102,66 @@ function makeFinder(priorDeleted: { id: string } | null, throws = false) {
   };
 }
 
+describe('no signup credits (owner decision 2026-11-25)', () => {
+  it('the bonus is 0, and it is decided without touching the database', async () => {
+    expect(SIGNUP_BONUS_CREDITS).toBe(0);
+    const finder = makeFinder(null);
+    await expect(resolveSignupCredits(finder, CLERK)).resolves.toBe(0);
+    expect(finder.user.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('a database error does not hand out credits either', async () => {
+    await expect(resolveSignupCredits(makeFinder(null, true), CLERK)).resolves.toBe(0);
+  });
+
+  it('all three insert sites create a new account with 0 credits and write no ledger row', async () => {
+    const makePrisma = () => ({
+      user: {
+        findFirst: jest.fn().mockResolvedValue(null), // genuinely new identity
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: USER_ID, credits: 0 }),
+      },
+      birthProfile: { count: jest.fn().mockResolvedValue(0), create: jest.fn(), updateMany: jest.fn() },
+      creditLedger: { create: jest.fn() },
+    });
+    const prismas: ReturnType<typeof makePrisma>[] = [];
+    for (const handler of ['handleUserCreated', 'handleUserUpdated'] as const) {
+      const prisma = makePrisma();
+      prismas.push(prisma);
+      const controller = new ClerkWebhookController(
+        prisma as never,
+        { del: jest.fn() } as never,
+        { get: jest.fn() } as never,
+        USERS_STUB as never,
+      );
+      await (controller as unknown as Record<string, (d: unknown) => Promise<void>>)[handler]({
+        id: CLERK,
+        first_name: 'A',
+        last_name: 'B',
+        image_url: null,
+      });
+    }
+    const prisma = makePrisma();
+    prismas.push(prisma);
+    const service = new UsersService(prisma as never, { get: jest.fn() } as never, AI_STUB as never);
+    await service.createBirthProfile(CLERK, DTO).catch(() => undefined);
+
+    for (const p of prismas) {
+      expect(p.user.create).toHaveBeenCalledTimes(1);
+      expect(p.user.create.mock.calls[0][0].data.credits).toBe(0);
+      expect(p.creditLedger.create).not.toHaveBeenCalled();
+    }
+  });
+});
+
 describe('F1 — signup bonus is once per identity, not once per insert', () => {
+  beforeEach(() => {
+    mockBonus = BONUS;
+  });
+
   it('grants the full bonus to a genuinely new identity', async () => {
     const finder = makeFinder(null);
-    await expect(resolveSignupCredits(finder, CLERK)).resolves.toBe(SIGNUP_BONUS_CREDITS);
+    await expect(resolveSignupCredits(finder, CLERK)).resolves.toBe(BONUS);
   });
 
   it('grants ZERO when the identity has a prior deleted account', async () => {
@@ -115,7 +188,7 @@ describe('F1 — signup bonus is once per identity, not once per insert', () => 
 
   it('FAILS OPEN if the lookup throws — a db hiccup must not deny a real signup', async () => {
     const finder = makeFinder(null, true);
-    await expect(resolveSignupCredits(finder, CLERK)).resolves.toBe(SIGNUP_BONUS_CREDITS);
+    await expect(resolveSignupCredits(finder, CLERK)).resolves.toBe(BONUS);
   });
 
   it('BOTH Clerk-webhook insert sites use the resolved amount, not a hardcoded 3', async () => {
@@ -191,7 +264,7 @@ describe('F1 — signup bonus is once per identity, not once per insert', () => 
         ? prisma.user.create.mock.calls[0][0].data
         : prisma.user.upsert.mock.calls[0][0].create;
 
-      expect(written.credits).toBe(SIGNUP_BONUS_CREDITS);
+      expect(written.credits).toBe(BONUS);
     }
   });
 
@@ -215,6 +288,25 @@ describe('F1 — signup bonus is once per identity, not once per insert', () => 
     expect(prisma.user.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ credits: 0 }) }),
     );
+  });
+
+  it('ensureUser auto-create LEDGERS the grant, exactly once', async () => {
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: USER_ID, credits: BONUS }),
+      },
+      birthProfile: { count: jest.fn().mockResolvedValue(0), create: jest.fn(), updateMany: jest.fn() },
+      creditLedger: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const service = new UsersService(prisma as never, { get: jest.fn() } as never, AI_STUB as never);
+    await service.createBirthProfile(CLERK, DTO).catch(() => undefined);
+
+    expect(prisma.user.create).toHaveBeenCalledWith({ data: { clerkUserId: CLERK, credits: BONUS } });
+    expect(prisma.creditLedger.create.mock.calls).toEqual([
+      [{ data: { userId: USER_ID, amount: BONUS, reason: signupBonus.SIGNUP_BONUS_LEDGER_REASON } }],
+    ]);
   });
 
   it('ensureUser survives losing the insert race, and grants nothing twice', async () => {

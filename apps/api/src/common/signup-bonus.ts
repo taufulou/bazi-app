@@ -28,8 +28,16 @@
  */
 import { Logger } from '@nestjs/common';
 
-/** Credits granted to a genuinely new account. Mirrored at all insert sites. */
-export const SIGNUP_BONUS_CREDITS = 3;
+/**
+ * Credits granted to a genuinely new account. **0 = no signup bonus** (owner
+ * decision 2026-11-25; it was 3). This is the one switch: all three insert sites
+ * read it through {@link resolveSignupCredits}. The returning-identity rule, the
+ * insert-race handling and the ledger write stay in place and tested, so a future
+ * bonus is this number — plus the copy that announces it (home banners, pricing
+ * table), which was removed at the same time. Accounts created earlier keep the 3
+ * they were given; their `signup_bonus` ledger rows are real.
+ */
+export const SIGNUP_BONUS_CREDITS = 0;
 
 /** Prefix a soft-deleted row's `clerkUserId` is rewritten to. Keep in sync with `deleteAccount`. */
 export const DELETED_USER_PREFIX = 'deleted_';
@@ -100,7 +108,7 @@ export function isUniqueConstraintViolation(err: unknown): boolean {
  *
  * ⚠️ Without this the ledger invariant — `sum(CreditLedger.amount) == User.credits`,
  * the whole point of the A6/A7/F7 work — held for **no account in the system**,
- * because every user starts with an unledgered 3. The earlier sweep missed it by
+ * because every user started with an unledgered 3. The earlier sweep missed it by
  * grepping for `credits: { increment | decrement }` and absolute `credits:`
  * writes, and these three sites are `user.create({ data: { credits } })`: a
  * different shape, and the only one that touches every single user.
@@ -117,7 +125,7 @@ export async function recordSignupBonusLedger(
   userId: string,
   credits: number,
 ): Promise<void> {
-  if (credits <= 0) return; // returning identity — nothing was granted
+  if (credits <= 0) return; // no bonus, or a returning identity — nothing was granted
   try {
     await prisma.creditLedger.create({
       data: { userId, amount: credits, reason: SIGNUP_BONUS_LEDGER_REASON },
@@ -131,34 +139,54 @@ export async function recordSignupBonusLedger(
 }
 
 /**
+ * The soft-deleted row for this Clerk identity, if one exists.
+ *
+ * PROPAGATES database errors — deliberately unlike {@link resolveSignupCredits},
+ * which wraps this in its own fail-open try/catch. The RevenueCat webhook uses
+ * it to decide between "known-deleted account → acknowledge (200)" and "never
+ * seen → retry (500)"; a swallowed error there would turn a database hiccup into
+ * a silently acknowledged, lost purchase event.
+ */
+export async function findDeletedUserForClerkId(
+  prisma: UserFinder,
+  clerkUserId: string,
+): Promise<{ id: string } | null> {
+  return prisma.user.findFirst({
+    // `deleteAccount` writes `deleted_${clerkUserId}_${Date.now()}`, so the
+    // trailing separator narrows the match to this id rather than any longer
+    // id that merely starts with it.
+    //
+    // ⚠️ It NARROWS, it does not anchor. Prisma compiles `startsWith` to
+    // `LIKE 'pattern%'` without escaping LIKE metacharacters, and `_` is
+    // LIKE's single-character wildcard — so `deleted_user_ab_%` would also
+    // match `deleted_user_abc1_…`. Inert in practice: Clerk ids are
+    // fixed-length, so one is never a strict prefix of another. The failure
+    // direction is WITHHOLDING 3 signup credits from a stranger, or (for the
+    // RevenueCat webhook) acknowledging a stranger's event as known-deleted —
+    // never minting anything. Escape the pattern if ids become variable-length.
+    where: { clerkUserId: { startsWith: `${DELETED_USER_PREFIX}${clerkUserId}_` } },
+    select: { id: true },
+  });
+}
+
+/**
  * How many credits a newly-inserted row for `clerkUserId` should start with.
  *
  * Returns 0 when this Clerk identity previously had an account that was
  * deleted, so the bonus is granted once per identity rather than once per
  * insert. Fails OPEN (grants the bonus) if the lookup throws — a database
  * hiccup should not silently deny a real new user their signup credits, and the
- * downside is bounded at 3 credits.
+ * downside is bounded at one bonus.
  */
 export async function resolveSignupCredits(
   prisma: UserFinder,
   clerkUserId: string,
+  bonus: number = SIGNUP_BONUS_CREDITS,
 ): Promise<number> {
+  // No bonus to withhold → no lookup, and no misleading "WITHHELD" line.
+  if (bonus <= 0) return 0;
   try {
-    const priorDeleted = await prisma.user.findFirst({
-      // `deleteAccount` writes `deleted_${clerkUserId}_${Date.now()}`, so the
-      // trailing separator narrows the match to this id rather than any longer
-      // id that merely starts with it.
-      //
-      // ⚠️ It NARROWS, it does not anchor. Prisma compiles `startsWith` to
-      // `LIKE 'pattern%'` without escaping LIKE metacharacters, and `_` is
-      // LIKE's single-character wildcard — so `deleted_user_ab_%` would also
-      // match `deleted_user_abc1_…`. Inert in practice: Clerk ids are
-      // fixed-length, so one is never a strict prefix of another, and the
-      // failure direction is WITHHOLDING 3 credits from a stranger, never
-      // minting them. Escape the pattern if ids ever become variable-length.
-      where: { clerkUserId: { startsWith: `${DELETED_USER_PREFIX}${clerkUserId}_` } },
-      select: { id: true },
-    });
+    const priorDeleted = await findDeletedUserForClerkId(prisma, clerkUserId);
 
     if (priorDeleted) {
       logger.warn(
@@ -167,12 +195,12 @@ export async function resolveSignupCredits(
       );
       return 0;
     }
-    return SIGNUP_BONUS_CREDITS;
+    return bonus;
   } catch (err) {
     logger.error(
       `Signup-bonus lookup failed for ${clerkUserId}; granting the default to avoid ` +
       `denying a real new user: ${err}`,
     );
-    return SIGNUP_BONUS_CREDITS;
+    return bonus;
   }
 }

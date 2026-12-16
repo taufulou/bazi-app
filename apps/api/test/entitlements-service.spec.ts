@@ -257,6 +257,13 @@ describe('EntitlementsService', () => {
       expect(mockTxCreditLedger.create).not.toHaveBeenCalled();
     });
 
+    it('locks the row it measures — else a concurrent spend makes the ledger disagree with what was taken', async () => {
+      mockTxQueryRaw.mockResolvedValue([{ clawed_back: 3 }]);
+      await svc.clawbackCredits('user-1', 12, 'refund');
+      const sql = (mockTxQueryRaw.mock.calls[0][0] as { strings: string[] }).strings.join('?');
+      expect(sql).toMatch(/SELECT credits AS c FROM "users" WHERE id = \? FOR NO KEY UPDATE\)/);
+    });
+
     it('clawbackCredits floors at the current balance (atomic GREATEST)', async () => {
       // The atomic UPDATE returns the amount actually removed (min(amount, balance)).
       mockTxQueryRaw.mockResolvedValue([{ clawed_back: 3 }]);

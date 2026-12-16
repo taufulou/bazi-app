@@ -5,6 +5,10 @@
 module.exports = {
   preset: 'jest-expo',
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
+  // The first render in a file also pays for loading React Native: ~0.1s warm,
+  // ~1.5s cold on a Mac, 5.7s on a GitHub runner — over jest's 5s default, so
+  // whichever test ran first failed at random.
+  testTimeout: 20_000,
   transformIgnorePatterns: [
     'node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg|react-native-reanimated|react-native-worklets|@gorhom/.*|lucide-react-native|posthog-react-native|opencc-js|@clerk/.*|@repo/.*))',
   ],

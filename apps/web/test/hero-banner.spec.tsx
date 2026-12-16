@@ -56,8 +56,16 @@ describe('HeroBanner', () => {
   it('renders the built-in gradient fallback when there are no admin banners', async () => {
     mockGet.mockResolvedValue([]);
     render(<HeroBanner />);
-    expect(await screen.findByText('AI 命理，精準解命')).toBeInTheDocument();
+    expect(await screen.findByText('AI 八字命理')).toBeInTheDocument();
     expect(screen.getByText('合盤分析上線')).toBeInTheDocument();
+  });
+
+  it('the built-in slides promise nothing free, accurate, deleted or hidden', async () => {
+    mockGet.mockResolvedValue([]);
+    const { container } = render(<HeroBanner />);
+    await screen.findByText('AI 八字命理');
+    expect(container.textContent).not.toMatch(/免費|新用戶|精準|準確|預測|紫微|事業/);
+    expect(screen.getByText('每日運勢')).toBeInTheDocument();
   });
 
   it('renders admin banner image slides as clickable internal links once loaded', async () => {
@@ -84,7 +92,7 @@ describe('HeroBanner', () => {
     expect(img1.closest('a')).toHaveAttribute('href', '/reading/annual');
 
     // Fallback content is gone once images load.
-    expect(screen.queryByText('AI 命理，精準解命')).not.toBeInTheDocument();
+    expect(screen.queryByText('AI 八字命理')).not.toBeInTheDocument();
 
     const links = screen.getAllByRole('link');
     expect(links.some((a) => a.getAttribute('href') === '/pricing')).toBe(true);

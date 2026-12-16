@@ -15,4 +15,9 @@ anthropic>=0.40.0
 # degrades to a warning when the import fails, so a missing wheel cannot stop the
 # calculation engine from booting. `fastapi` extra pulls the Starlette/ASGI
 # integration that creates the per-request scope the request-id tag attaches to.
-sentry-sdk[fastapi]>=2.20.0
+#
+# ⚠️ Keep the `<3`. 3.0 removed `send_default_pii`, so `sentry_sdk.init()` raises
+# TypeError — and `init_sentry()` runs at import in main.py, so with a DSN set the
+# engine would not boot at all. Moving to 3.x means re-deriving the PII options in
+# observability.py first, not just lifting this bound.
+sentry-sdk[fastapi]>=2.20.0,<3
