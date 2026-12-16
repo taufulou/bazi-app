@@ -56,12 +56,22 @@ import { SafeRedirectUrl } from './safe-redirect-url.decorator';
 // matched `//evil.com`. See `safe-redirect-url.ts` for the full reasoning.
 // ============================================================
 
+/**
+ * Monthly only. An annual payment buys ONE month of credits, because credits are
+ * granted per paid invoice, so annual must not be sold until monthly grants for
+ * annual members exist (App Store plan, section 6; todo #28). The service has no
+ * annual price path either; this only turns an old open page into a readable
+ * refusal.
+ */
+const SELLABLE_BILLING_CYCLES = ['monthly'] as const;
+const MONTHLY_ONLY = { message: '目前僅提供月繳方案，請重新整理頁面後再試' };
+
 export class CreateSubscriptionCheckoutDto {
   @IsString()
   planSlug!: string;
 
-  @IsIn(['monthly', 'annual'])
-  billingCycle!: 'monthly' | 'annual';
+  @IsIn(SELLABLE_BILLING_CYCLES, MONTHLY_ONLY)
+  billingCycle!: 'monthly';
 
   @IsOptional()
   @IsString()
@@ -106,7 +116,7 @@ export class CreateCreditCheckoutDto {
   cancelUrl!: string;
 }
 
-class UpgradeSubscriptionDto {
+export class UpgradeSubscriptionDto {
   // Allowlisted, not just `@IsString()`. `plan.findFirst` accepts ANY active
   // slug while `planSlugToTier` recognises only these three and answers 'FREE'
   // for anything else — so a 4th plan row would charge its real price in Stripe
@@ -116,8 +126,8 @@ class UpgradeSubscriptionDto {
   @IsIn(['basic', 'pro', 'master'])
   planSlug!: string;
 
-  @IsIn(['monthly', 'annual'])
-  billingCycle!: 'monthly' | 'annual';
+  @IsIn(SELLABLE_BILLING_CYCLES, MONTHLY_ONLY)
+  billingCycle!: 'monthly';
 }
 
 export class CreatePortalSessionDto {

@@ -54,7 +54,7 @@ describe('Payment API Client', () => {
 
       const result = await createSubscriptionCheckout('token-123', {
         planSlug: 'pro',
-        billingCycle: 'annual',
+        billingCycle: 'monthly',
         successUrl: '/?subscription=success',
         cancelUrl: '/pricing?cancelled=true',
       });

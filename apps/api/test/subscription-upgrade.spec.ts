@@ -505,22 +505,48 @@ describe('F9 — upgradeSubscription entitlement safety', () => {
       );
     });
 
-    it('prices an annual change from priceAnnual', async () => {
-      await service.upgradeSubscription(USER.clerkUserId, 'pro', 'annual');
+    it('prices a change from priceMonthly even if asked for annual', async () => {
+      await service.upgradeSubscription(USER.clerkUserId, 'pro', 'annual' as 'monthly');
 
-      expect(mockStripeSubscriptions.update).toHaveBeenCalledWith(
-        'sub_stripe_1',
-        expect.objectContaining({
-          items: [
-            expect.objectContaining({
-              price_data: expect.objectContaining({
-                unit_amount: 7999,
-                recurring: { interval: 'year' },
-              }),
-            }),
-          ],
-        }),
-      );
+      const [item] = mockStripeSubscriptions.update.mock.calls[0][1].items;
+      expect(item.price_data).toMatchObject({ unit_amount: 999, recurring: { interval: 'month' } });
+    });
+
+    // Stripe invoices an interval change at once as `subscription_update`, which
+    // `handleInvoicePaid` refuses to grant credits for: charged, nothing received.
+    it('refuses to change an existing ANNUAL subscription, before touching Stripe', async () => {
+      mockStripeSubscriptions.retrieve.mockResolvedValue({
+        ...stripeSubBefore,
+        items: {
+          data: [{ id: 'si_1', price: { product: 'prod_1', recurring: { interval: 'year' } } }],
+        },
+      });
+
+      const err = await service
+        .upgradeSubscription(USER.clerkUserId, 'pro', 'monthly')
+        .catch((e) => e);
+
+      expect(err.getStatus()).toBe(409);
+      expect(err.getResponse()).toMatchObject({
+        code: 'ANNUAL_PLAN_CHANGE_UNSUPPORTED',
+        message: expect.stringContaining('@'),
+      });
+      expect(mockStripeSubscriptions.update).not.toHaveBeenCalled();
+      expect(mockStripeProducts.create).not.toHaveBeenCalled();
+      expect(grantWrite()).toBeUndefined();
+    });
+
+    it('still changes a subscription Stripe reports as monthly', async () => {
+      mockStripeSubscriptions.retrieve.mockResolvedValue({
+        ...stripeSubBefore,
+        items: {
+          data: [{ id: 'si_1', price: { product: 'prod_1', recurring: { interval: 'month' } } }],
+        },
+      });
+
+      await expect(
+        service.upgradeSubscription(USER.clerkUserId, 'pro', 'monthly'),
+      ).resolves.toMatchObject({ success: true });
     });
 
     it('clears a pending cancellation on a successful change', async () => {

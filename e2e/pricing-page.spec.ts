@@ -2,15 +2,11 @@
  * E2E Tests: Pricing Page
  * Tests the public pricing page (/pricing).
  * - Plan card display (Basic, Pro, Master)
- * - Monthly/annual billing toggle
- * - Price calculations (monthly vs annual/12)
+ * - Monthly-only billing (annual is not sold)
  * - Comparison table
  * - CTA button behavior for unauthenticated users
  * - Toast notifications (success/cancel query params)
  * - Responsive layout
- *
- * NOTE: "年繳" text appears in 3 places — toggle label, annual price notes,
- * and bottom note. Use exact: true or specific selectors to disambiguate.
  */
 import { test, expect } from '@playwright/test';
 
@@ -96,78 +92,12 @@ test.describe('Pricing Page', () => {
   });
 
   // ============================================================
-  // Billing Toggle
+  // Billing cycle
   // ============================================================
 
-  test('has billing toggle between monthly and annual', async ({ page }) => {
-    // Use exact match for toggle labels (avoid matching bottom note)
-    await expect(page.getByText('月繳', { exact: true })).toBeVisible();
-    await expect(page.getByText('年繳', { exact: true })).toBeVisible();
-
-    // Toggle switch exists
-    const toggle = page.getByRole('switch');
-    await expect(toggle).toBeVisible();
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
-  });
-
-  test('switches to annual prices when toggle is clicked', async ({ page }) => {
-    // Click the toggle switch directly (reliable, avoids text ambiguity)
-    await page.getByRole('switch').click();
-
-    // Annual prices (annual / 12): 3.33, 6.67, 13.33
-    const priceAmounts = page.locator('[class*="priceAmount"]');
-    const prices: string[] = [];
-    const count = await priceAmounts.count();
-    for (let i = 0; i < count; i++) {
-      prices.push(await priceAmounts.nth(i).textContent() ?? '');
-    }
-    expect(prices).toContain('3.33');
-    expect(prices).toContain('6.67');
-    expect(prices).toContain('13.33');
-  });
-
-  test('shows savings badge in annual mode', async ({ page }) => {
-    // Initially no savings badge
-    await expect(page.getByText(/最高省 33%/)).not.toBeVisible();
-
-    // Switch to annual via toggle
-    await page.getByRole('switch').click();
-
-    // Savings badge appears
-    await expect(page.getByText(/最高省 33%/)).toBeVisible();
-  });
-
-  test('shows annual total price and original price', async ({ page }) => {
-    await page.getByRole('switch').click();
-
-    // Should show annual total in priceAnnualNote divs
-    await expect(page.locator('[class*="priceAnnualNote"]').first()).toBeVisible();
-
-    // All 3 annual notes should exist
-    const notes = page.locator('[class*="priceAnnualNote"]');
-    expect(await notes.count()).toBe(3);
-  });
-
-  test('toggle can switch back to monthly', async ({ page }) => {
-    const toggle = page.getByRole('switch');
-
-    // Switch to annual
-    await toggle.click();
-    await expect(page.locator('[class*="priceAmount"]').first()).toContainText('3.33');
-
-    // Switch back to monthly
-    await toggle.click();
-    await expect(page.locator('[class*="priceAmount"]').first()).toContainText('4.99');
-  });
-
-  test('toggle works via keyboard', async ({ page }) => {
-    const toggle = page.getByRole('switch');
-    await toggle.focus();
-    await page.keyboard.press('Enter');
-
-    // Should now be in annual mode
-    await expect(toggle).toHaveAttribute('aria-checked', 'true');
-    await expect(page.locator('[class*="priceAmount"]').first()).toContainText('3.33');
+  test('offers monthly billing only', async ({ page }) => {
+    await expect(page.getByRole('switch')).toHaveCount(0);
+    await expect(page.getByText('年繳')).toHaveCount(0);
   });
 
   // ============================================================
@@ -268,7 +198,7 @@ test.describe('Pricing Page', () => {
   // ============================================================
 
   test('shows cancellation policy note', async ({ page }) => {
-    await expect(page.getByText('所有方案均可隨時取消')).toBeVisible();
+    await expect(page.getByText('所有方案均按月收費')).toBeVisible();
   });
 
   test('has contact link', async ({ page }) => {

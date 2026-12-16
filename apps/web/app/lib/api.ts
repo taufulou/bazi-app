@@ -257,7 +257,7 @@ export async function createSubscriptionCheckout(
   token: string,
   params: {
     planSlug: string;
-    billingCycle: 'monthly' | 'annual';
+    billingCycle: 'monthly';
     promoCode?: string;
     successUrl: string;
     cancelUrl: string;
@@ -322,7 +322,7 @@ export async function cancelSubscription(token: string): Promise<{ success: bool
  */
 export async function upgradeSubscription(
   token: string,
-  params: { planSlug: string; billingCycle: 'monthly' | 'annual' },
+  params: { planSlug: string; billingCycle: 'monthly' },
 ): Promise<{ success: boolean; newTier: string; effectiveTier?: string }> {
   return apiFetch<{ success: boolean; newTier: string; effectiveTier?: string }>('/api/payments/upgrade', {
     method: 'POST',

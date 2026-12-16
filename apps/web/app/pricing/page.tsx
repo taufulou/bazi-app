@@ -81,10 +81,6 @@ const COMPARISON_ROWS: [string, ComparisonValue, ComparisonValue, ComparisonValu
   ["深入解讀（終身運、流年、事業、愛情、感情合盤）", "以點數解鎖", "以點數解鎖", "以點數解鎖", "以點數解鎖"],
 ];
 
-// ============================================================
-// Helper: calculate savings percentage
-// ============================================================
-
 const TIER_META: Record<string, { name: string }> = {
   FREE: { name: "免費方案" },
   BASIC: { name: PAID_TIER_NAMES.BASIC },
@@ -92,17 +88,16 @@ const TIER_META: Record<string, { name: string }> = {
   MASTER: { name: PAID_TIER_NAMES.MASTER },
 };
 
-function calcSavingsPercent(monthly: number, annual: number): number {
-  const fullYearPrice = monthly * 12;
-  return Math.round(((fullYearPrice - annual) / fullYearPrice) * 100);
-}
+// ⚠️ Monthly only. Credits are granted per paid invoice, so an annual payment buys
+// one month of credits. The API refuses annual too; don't bring the toggle back
+// before monthly grants for annual members exist (todo #28).
+const BILLING_CYCLE = "monthly" as const;
 
 // ============================================================
 // Component
 // ============================================================
 
 export default function PricingPage() {
-  const [isAnnual, setIsAnnual] = useState(false);
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: "success" | "info" } | null>(null);
@@ -118,7 +113,7 @@ export default function PricingPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  // ---- Fetch current user tier + detect billing cycle ----
+  // ---- Fetch current user tier ----
   useEffect(() => {
     if (!isSignedIn) {
       setCurrentTier("FREE");
@@ -135,15 +130,6 @@ export default function PricingPage() {
         setCurrentTier(status.subscriptionTier);
         setStripeSub(stripeSubscriptionOf(status));
         setStatusState("ok");
-
-        // Detect billing cycle from subscription period dates
-        if (status.activeSubscription) {
-          const start = new Date(status.activeSubscription.currentPeriodStart).getTime();
-          const end = new Date(status.activeSubscription.currentPeriodEnd).getTime();
-          const daysDiff = (end - start) / (1000 * 60 * 60 * 24);
-          setIsAnnual(daysDiff > 180);
-        }
-        // If no active subscription (FREE user), leave isAnnual at default false
       } catch {
         setStatusState("error");
       }
@@ -190,7 +176,7 @@ export default function PricingPage() {
 
         const res = await upgradeSubscription(token, {
           planSlug: planKey,
-          billingCycle: isAnnual ? "annual" : "monthly",
+          billingCycle: BILLING_CYCLE,
         });
 
         // Render the EFFECTIVE tier, not the requested one. They differ when the
@@ -209,7 +195,7 @@ export default function PricingPage() {
         setLoadingPlan(null);
       }
     },
-    [isAnnual, getToken],
+    [getToken],
   );
 
   // ---- Handle checkout ----
@@ -234,7 +220,7 @@ export default function PricingPage() {
         const origin = window.location.origin;
         const session = await createSubscriptionCheckout(token, {
           planSlug: planKey,
-          billingCycle: isAnnual ? "annual" : "monthly",
+          billingCycle: BILLING_CYCLE,
           successUrl: `${origin}/?subscription=success`,
           cancelUrl: `${origin}/pricing?cancelled=true`,
         });
@@ -248,7 +234,7 @@ export default function PricingPage() {
         setLoadingPlan(null);
       }
     },
-    [isSignedIn, isAnnual, getToken],
+    [isSignedIn, getToken],
   );
 
   return (
@@ -298,44 +284,6 @@ export default function PricingPage() {
         </div>
       )}
 
-      {/* ---- Billing Toggle ---- */}
-      <div className={styles.billingToggle}>
-        <span
-          className={`${styles.billingLabel} ${!isAnnual ? styles.billingLabelActive : ""}`}
-          onClick={() => setIsAnnual(false)}
-        >
-          月繳
-        </span>
-
-        <div
-          className={styles.toggleTrack}
-          onClick={() => setIsAnnual((prev) => !prev)}
-          role="switch"
-          aria-checked={isAnnual}
-          aria-label="切換月繳或年繳"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              setIsAnnual((prev) => !prev);
-            }
-          }}
-        >
-          <div
-            className={`${styles.toggleThumb} ${isAnnual ? styles.toggleThumbAnnual : ""}`}
-          />
-        </div>
-
-        <span
-          className={`${styles.billingLabel} ${isAnnual ? styles.billingLabelActive : ""}`}
-          onClick={() => setIsAnnual(true)}
-        >
-          年繳
-        </span>
-
-        {isAnnual && <span className={styles.savingsBadge}>最高省 33%</span>}
-      </div>
-
       {statusState === "error" && (
         <div className={styles.statusError} role="alert">
           <span>無法載入您目前的方案，暫時無法變更或訂閱。</span>
@@ -350,13 +298,7 @@ export default function PricingPage() {
       {/* ---- Plan Cards ---- */}
       <div className={styles.plansGrid}>
         {PLANS.map((plan) => {
-          const defaults = DEFAULT_PLANS[plan.key];
-          const monthlyPrice = defaults.priceMonthly;
-          const annualPrice = defaults.priceAnnual;
-          const displayPrice = isAnnual
-            ? (annualPrice / 12).toFixed(2)
-            : monthlyPrice.toFixed(2);
-          const savings = calcSavingsPercent(monthlyPrice, annualPrice);
+          const displayPrice = DEFAULT_PLANS[plan.key].priceMonthly.toFixed(2);
           const isLoading = loadingPlan === plan.key;
 
           // Determine relationship between current tier and this plan
@@ -390,15 +332,6 @@ export default function PricingPage() {
                   <span className={styles.priceAmount}>{displayPrice}</span>
                   <span className={styles.pricePeriod}>/月</span>
                 </div>
-                {isAnnual && (
-                  <div className={styles.priceAnnualNote}>
-                    年繳 ${annualPrice.toFixed(2)}/年
-                    <span className={styles.priceOriginal}>
-                      ${(monthlyPrice * 12).toFixed(2)}
-                    </span>
-                    {" "}省 {savings}%
-                  </div>
-                )}
               </div>
 
               {/* Readings count */}
@@ -534,7 +467,7 @@ export default function PricingPage() {
 
       {/* ---- Bottom Note ---- */}
       <p className={styles.bottomNote}>
-        所有方案均可隨時取消。年繳方案將按年度收費，取消後服務持續至到期日。
+        所有方案均按月收費，可隨時取消，取消後服務持續至到期日。
         <br />
         如有任何問題，請
         <Link href="/contact" className={styles.bottomNoteLink}>聯絡我們</Link>
@@ -546,9 +479,7 @@ export default function PricingPage() {
         const targetPlan = PLANS.find((p) => p.key === changeTarget.key);
         const targetDefaults = targetPlan ? DEFAULT_PLANS[targetPlan.key] : null;
         const targetPrice = targetDefaults
-          ? isAnnual
-            ? `$${(targetDefaults.priceAnnual / 12).toFixed(2)}/月（年繳 $${targetDefaults.priceAnnual.toFixed(2)}/年）`
-            : `$${targetDefaults.priceMonthly.toFixed(2)}/月`
+          ? `$${targetDefaults.priceMonthly.toFixed(2)}/月`
           : "";
         const isUpgradeModal = changeTarget.direction === "upgrade";
 
@@ -568,7 +499,7 @@ export default function PricingPage() {
                 {targetPrice}
               </div>
               <p className={styles.upgradeDialogNote}>
-                計費方式：{isAnnual ? "年繳" : "月繳"}
+                計費方式：月繳
                 <br />
                 {isUpgradeModal
                   ? "升級後將立即生效，差額將按比例計算並從您的付款方式扣款。"

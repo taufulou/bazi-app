@@ -455,6 +455,13 @@ migration, which that spec reads.
   transactions. Every new `revenuecat.*` alert is in
   `docs/ops/incident-runbook.md` — add new ones there.
 
+**Website billing is monthly only** (2026-12-16). Credits are granted per paid
+invoice, so an annual payment buys one month of credits. The DTOs refuse
+`annual`, the service has no annual price path, and `upgradeSubscription`
+refuses an existing annual subscription (an interval change invoices at once as
+`subscription_update`, which grants nothing). Don't re-add annual before monthly
+grants for annual members exist (todo #28).
+
 **Website billing is store-aware.** Status exposes the Stripe row separately;
 Stripe checkout refuses (409) on top of a live App Store / Play membership, and
 reactivation refuses while one is active (double billing).

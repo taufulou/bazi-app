@@ -1,6 +1,6 @@
 /**
  * Tests for PricingPage component.
- * Validates plan display, billing toggle, CTA checkout flow,
+ * Validates plan display, monthly-only billing, CTA checkout flow,
  * toast notifications, and sign-in redirect.
  */
 import { render, screen, fireEvent, waitFor, within} from '@testing-library/react';
@@ -138,7 +138,7 @@ describe('PricingPage', () => {
     expect(screen.getAllByText('大師會員').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('shows monthly prices by default', () => {
+  it('shows monthly prices', () => {
     render(<PricingPage />);
 
     expect(screen.getByText('4.99')).toBeInTheDocument();
@@ -146,19 +146,17 @@ describe('PricingPage', () => {
     expect(screen.getByText('19.99')).toBeInTheDocument();
   });
 
-  it('toggles to annual prices when toggle is clicked', () => {
-    render(<PricingPage />);
+  // An annual payment buys one month of credits, so annual is not sold (todo #28).
+  it('offers no annual billing: no toggle, no annual price, no annual wording', () => {
+    const { container } = render(<PricingPage />);
 
-    // Click the annual label
-    fireEvent.click(screen.getByText('年繳'));
-
-    // Annual prices divided by 12
-    expect(screen.getByText('3.33')).toBeInTheDocument(); // 39.99/12
-    expect(screen.getByText('6.67')).toBeInTheDocument(); // 79.99/12
-    expect(screen.getByText('13.33')).toBeInTheDocument(); // 159.99/12
-
-    // Should show savings badge
-    expect(screen.getByText(/最高省 33%/)).toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(container.textContent).toContain('所有方案均按月收費');
+    // 年運 / 流年 are readings, so match billing phrases rather than 年 alone.
+    expect(container.textContent).not.toMatch(/年繳|年費|年度收費|\/年|省 ?\d+%/);
+    for (const annual of ['3.33', '6.67', '13.33', '39.99', '79.99', '159.99']) {
+      expect(container.textContent).not.toContain(annual);
+    }
   });
 
   it('shows recommended badge on Pro plan', () => {
@@ -227,29 +225,30 @@ describe('PricingPage', () => {
     });
   });
 
-  it('passes annual billingCycle when toggle is on', async () => {
+  it('a member whose current period is a YEAR still sees and requests monthly', async () => {
+    const yearly = row({ currentPeriodEnd: '2027-11-01T00:00:00Z' });
     mockIsSignedIn = true;
-    mockCreateSubscriptionCheckout.mockResolvedValue({
-      url: 'https://checkout.stripe.com/session_456',
-      sessionId: 'cs_456',
+    mockGetSubscriptionStatus.mockResolvedValue({
+      subscriptionTier: 'PRO',
+      credits: 5,
+      activeSubscription: yearly,
+      stripeSubscription: yearly,
     });
+    mockUpgradeSubscription.mockResolvedValue({ success: true, newTier: 'MASTER', effectiveTier: 'MASTER' });
 
-    render(<PricingPage />);
-    await waitForStatus();
+    const { container } = render(<PricingPage />);
+    await waitFor(() => expect(screen.getByText('升級方案')).not.toBeDisabled());
+    fireEvent.click(screen.getByText('升級方案'));
+    expect(container.textContent).toContain('$19.99/月');
+    expect(container.textContent).not.toMatch(/年繳|159\.99/);
 
-    // Toggle to annual
-    fireEvent.click(screen.getByText('年繳'));
-
-    fireEvent.click(ctaFor('專業會員'));
-
-    await waitFor(() => {
-      expect(mockCreateSubscriptionCheckout).toHaveBeenCalledWith(
-        'test-token',
-        expect.objectContaining({
-          billingCycle: 'annual',
-        }),
-      );
-    });
+    fireEvent.click(screen.getByText('確認升級'));
+    await waitFor(() =>
+      expect(mockUpgradeSubscription).toHaveBeenCalledWith('test-token', {
+        planSlug: 'master',
+        billingCycle: 'monthly',
+      }),
+    );
   });
 
   it('shows error when checkout fails', async () => {
