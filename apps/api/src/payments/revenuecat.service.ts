@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as Sentry from '@sentry/nestjs';
-import { PaymentPlatform, SubscriptionTier } from '@prisma/client';
+import { PaymentPlatform, Prisma, SubscriptionTier } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { EntitlementsService } from './entitlements.service';
 import { isUniqueConstraintViolation } from './prisma-errors';
@@ -67,6 +67,9 @@ const SLUG_TO_TIER: Record<string, SubscriptionTier> = {
 };
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Prefix of every pack grant's CreditLedger reason. One constant, so the refund lookup can't drift from the grant. */
+const PACK_GRANT_REASON_PREFIX = 'iap-credit-pack:';
 
 /** Event types that represent a new sale (vs a renewal of an existing one). */
 const INACTIVE_SALE_EVENT_TYPES = new Set(['INITIAL_PURCHASE', 'NON_RENEWING_PURCHASE', 'PRODUCT_CHANGE']);
@@ -162,6 +165,23 @@ export class RevenueCatService {
         this.logger.log(`RC SUBSCRIPTION_PAUSED for ${event.app_user_id} — log only (v1)`);
         break;
 
+      case 'REFUND_REVERSED':
+        // Not automated: the customer has paid again, so whatever the refund took
+        // (credits, membership) must be given back by hand — and for a pack the
+        // rc-refund row blocks any replay of the purchase. Page a human.
+        Sentry.captureMessage('revenuecat.refund_reversed', {
+          level: 'error',
+          tags: { eventType: event.type },
+          extra: {
+            eventId: event.id,
+            transactionId: event.transaction_id, // keys the iap-refund: ledger row to restore
+            productId: event.product_id,
+            environment: event.environment,
+          },
+        });
+        this.logger.warn(`RC REFUND_REVERSED ${event.id} — not applied; restore by hand (runbook)`);
+        break;
+
       case 'TRANSFER':
         await this.handleTransfer(event);
         break;
@@ -202,7 +222,7 @@ export class RevenueCatService {
     if (!planTier) this.throwUnmappedProduct(event, 'tier');
 
     const platform = this.platformFromStore(event.store);
-    const periodStart = event.purchased_at_ms ? new Date(event.purchased_at_ms) : new Date();
+    const periodStart = this.requirePeriodStart(event);
     const periodEnd = event.expiration_at_ms
       ? new Date(event.expiration_at_ms)
       : new Date(Date.now() + THIRTY_DAYS_MS);
@@ -363,39 +383,49 @@ export class RevenueCatService {
 
     this.warnIfInactiveSale(event, pkg);
 
-    // Idempotency: grantCredits is a raw increment with no dedup of its own, and
-    // the webhook's Redis dedup is not atomic under concurrent/duplicate
-    // delivery. Gate on the Transaction's UNIQUE stripePaymentId (reused as the
-    // IAP idempotency key): create it FIRST, and a P2002 ("already processed")
-    // → skip the grant. This makes the pack grant DB-idempotent independently.
+    // ONE transaction: the sale row (UNIQUE rc-purchase key — the idempotency
+    // gate, since grantCredits is a raw increment and the webhook's Redis dedup is
+    // not atomic), the "was it already refunded?" check, and the grant. So "row
+    // exists" always means "this purchase was fully decided": a database error
+    // anywhere rolls all three back and the retry starts clean. Committing the
+    // row first would make the retry hit P2002 and skip — a customer who paid and
+    // never gets their credits. P2002 is caught OUTSIDE (it aborts a Postgres
+    // transaction). Same shape as handleSubscriptionRefund.
     const idemKey = `rc-purchase:${event.transaction_id ?? event.id}`;
+    let alreadyRefunded = false;
     try {
-      await this.prisma.transaction.create({
-        data: {
-          userId,
-          stripePaymentId: idemKey,
-          amount: pkg.priceUsd,
-          currency: 'USD',
-          type: 'CREDIT_PURCHASE',
-          description: `IAP credit pack: ${pkg.slug} (+${pkg.creditAmount})`,
-          platform: this.platformFromStore(event.store),
-          ...this.environmentData(event),
-        },
+      await this.prisma.$transaction(async (tx) => {
+        await this.lockPackTransaction(tx, event);
+        await tx.transaction.create({
+          data: {
+            userId,
+            stripePaymentId: idemKey,
+            amount: pkg.priceUsd,
+            currency: 'USD',
+            type: 'CREDIT_PURCHASE',
+            description: `IAP credit pack: ${pkg.slug} (+${pkg.creditAmount})`,
+            platform: this.platformFromStore(event.store),
+            ...this.environmentData(event),
+          },
+        });
+        // A refund that arrived BEFORE this purchase (PR #76 review): the
+        // purchase's first delivery failed, Apple refunded, the refund landed
+        // first and took nothing back. Granting now would hand out credits for a
+        // refunded pack. The sale row stays as the record.
+        if (event.transaction_id && (await this.isRefundRecorded(event.transaction_id, tx))) {
+          alreadyRefunded = true;
+          return;
+        }
+        const reason = `${PACK_GRANT_REASON_PREFIX}${pkg.slug}:${event.transaction_id ?? event.id}`;
+        await this.entitlements.grantCredits(userId, pkg.creditAmount, reason, tx);
       });
     } catch (err) {
-      if (this.isUniqueConstraintError(err)) {
-        this.logger.log(`RC NON_RENEWING_PURCHASE ${idemKey} already processed — idempotent skip`);
-        return;
-      }
-      throw err;
+      if (!this.isUniqueConstraintError(err)) throw err;
+      this.logger.log(`RC NON_RENEWING_PURCHASE ${idemKey} already processed — idempotent skip`);
+      return;
     }
 
-    // A refund that arrived BEFORE this purchase (PR #76 review): the purchase's
-    // first delivery failed, Apple refunded, the refund landed first. The refund
-    // path took nothing back (nothing had been granted — see handleCancellation),
-    // so granting now would hand out credits for a refunded pack. The purchase
-    // row above stays as the record of the sale.
-    if (event.transaction_id && (await this.isRefundRecorded(event.transaction_id))) {
+    if (alreadyRefunded) {
       Sentry.captureMessage('revenuecat.refunded_purchase_not_granted', {
         level: 'warning',
         tags: { eventType: event.type },
@@ -406,9 +436,6 @@ export class RevenueCatService {
       );
       return;
     }
-
-    const reason = this.packGrantReason(pkg.slug, event.transaction_id ?? event.id);
-    await this.entitlements.grantCredits(userId, pkg.creditAmount, reason);
 
     this.logger.log(`RC NON_RENEWING_PURCHASE: user=${userId} +${pkg.creditAmount} credits (${pkg.slug})`);
   }
@@ -430,73 +457,14 @@ export class RevenueCatService {
       return;
     }
 
-    const userId = await this.resolveUserId(event);
-    if (!userId) return;
-
     const pkg = await this.resolveCreditPackage(event.product_id);
     if (pkg) {
-      // Idempotency (mirror the purchase path): gate the clawback on a UNIQUE
-      // REFUND Transaction so a redelivered refund can't double-claw.
-      const idemKey = `rc-refund:${event.transaction_id ?? event.id}`;
-      try {
-        await this.prisma.transaction.create({
-          data: {
-            userId,
-            stripePaymentId: idemKey,
-            amount: pkg.priceUsd,
-            currency: 'USD',
-            type: 'REFUND',
-            description: `IAP refund: ${pkg.slug} (-${pkg.creditAmount})`,
-            platform: this.platformFromStore(event.store),
-            ...this.environmentData(event),
-          },
-        });
-      } catch (err) {
-        if (this.isUniqueConstraintError(err)) {
-          this.logger.log(`RC refund ${idemKey} already processed — idempotent skip`);
-          return;
-        }
-        throw err;
-      }
-
-      // Refund BEFORE its purchase (PR #76 review): if this pack's credits were
-      // never granted, there is nothing of it to take back — clawing back anyway
-      // would take the customer's OTHER credits. Skip; the purchase path sees the
-      // REFUND row above and grants nothing. Keyed on the GRANT (its ledger
-      // row), not the purchase Transaction row: that row is written before the
-      // grant, so a purchase being processed concurrently would read as granted
-      // when it is not. Without a transaction_id there is no key to look up, so
-      // the old behaviour (claw back) applies.
-      if (event.transaction_id && !(await this.isPackGranted(userId, pkg.slug, event.transaction_id))) {
-        Sentry.captureMessage('revenuecat.refund_before_purchase', {
-          level: 'warning',
-          tags: { eventType: event.type },
-          extra: { eventId: event.id, package: pkg.slug, environment: event.environment },
-        });
-        this.logger.warn(
-          `RC CANCELLATION (consumable refund) ${idemKey}: pack was never granted — nothing clawed back; its purchase will not grant`,
-        );
-        return;
-      }
-
-      const reason = `iap-refund:${pkg.slug}:${event.transaction_id ?? event.id}`;
-      const { clawedBack } = await this.entitlements.clawbackCredits(userId, pkg.creditAmount, reason);
-      Sentry.captureMessage('RevenueCat consumable refund', {
-        level: 'warning',
-        extra: {
-          userId,
-          package: pkg.slug,
-          requested: pkg.creditAmount,
-          clawedBack,
-          transactionId: event.transaction_id,
-          cancelReason: event.cancel_reason,
-        },
-      });
-      this.logger.warn(
-        `RC CANCELLATION (consumable refund): user=${userId} pack=${pkg.slug} clawedBack=${clawedBack}/${pkg.creditAmount}`,
-      );
+      await this.handlePackRefund(event, pkg);
       return;
     }
+
+    const userId = await this.resolveUserId(event);
+    if (!userId) return;
 
     const platform = this.platformFromStore(event.store);
     const txKey = event.original_transaction_id ?? event.transaction_id ?? null;
@@ -536,6 +504,94 @@ export class RevenueCatService {
     }
     this.logger.log(
       `RC CANCELLATION (auto-renew off): user=${userId} — tier retained until EXPIRATION`,
+    );
+  }
+
+  /**
+   * A refunded credit pack. Mirrors the purchase: the UNIQUE REFUND row, the
+   * "was it granted?" check and the clawback commit together, so a database error
+   * rolls back all three and the retry still takes the credits back.
+   *
+   * Never granted (the refund arrived BEFORE its purchase — PR #76 review) → there
+   * is nothing of it to take back; clawing back anyway would take the customer's
+   * OTHER credits. The purchase then sees the REFUND row and grants nothing. The
+   * two sides hold the same lock ({@link lockPackTransaction}), so one of them
+   * always sees the other — including when both arrive at the same moment.
+   *
+   * The credits come back from the account that RECEIVED them, so a recorded sale
+   * decides the account: the one this event resolves to may be another (aliases
+   * merged since), a deleted one, or unknown. The event's ids are used only when
+   * there is no sale to look up — the refund came first, or carries no
+   * transaction_id — and then the usual rules apply (deleted → acknowledge, never
+   * seen → retry).
+   */
+  private async handlePackRefund(
+    event: RevenueCatEvent,
+    pkg: { slug: string; creditAmount: number; priceUsd: Prisma.Decimal },
+  ): Promise<void> {
+    const sale = event.transaction_id ? await this.findPackSale(event.transaction_id) : null;
+    const eventUserId = sale?.userId ?? (await this.resolveUserId(event));
+    if (!eventUserId) return;
+
+    const idemKey = `rc-refund:${event.transaction_id ?? event.id}`;
+    let granted: { userId: string; amount: number; priceUsd: Prisma.Decimal } | null = null;
+    let clawedBack = 0;
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await this.lockPackTransaction(tx, event);
+        granted = event.transaction_id
+          ? await this.findPackGrant(tx, event.transaction_id)
+          : { userId: eventUserId, amount: pkg.creditAmount, priceUsd: pkg.priceUsd };
+        await tx.transaction.create({
+          data: {
+            userId: granted?.userId ?? eventUserId,
+            stripePaymentId: idemKey,
+            amount: granted?.priceUsd ?? pkg.priceUsd, // what the sale recorded, not today's price
+            currency: 'USD',
+            type: 'REFUND',
+            description: `IAP refund: ${pkg.slug} (pack of ${granted?.amount ?? pkg.creditAmount})`,
+            platform: this.platformFromStore(event.store),
+            ...this.environmentData(event),
+          },
+        });
+        if (!granted) return;
+        const reason = `iap-refund:${pkg.slug}:${event.transaction_id ?? event.id}`;
+        const result = await this.entitlements.clawbackCredits(granted.userId, granted.amount, reason, tx);
+        clawedBack = result.clawedBack;
+      });
+    } catch (err) {
+      if (!this.isUniqueConstraintError(err)) throw err;
+      this.logger.log(`RC refund ${idemKey} already processed — idempotent skip`);
+      return;
+    }
+
+    // `granted` is assigned inside the closure, which TypeScript's narrowing does not see.
+    const taken = granted as { userId: string; amount: number } | null;
+    if (!taken) {
+      Sentry.captureMessage('revenuecat.refund_before_purchase', {
+        level: 'warning',
+        tags: { eventType: event.type },
+        extra: { eventId: event.id, package: pkg.slug, environment: event.environment },
+      });
+      this.logger.warn(
+        `RC CANCELLATION (consumable refund) ${idemKey}: pack was never granted — nothing clawed back; its purchase will not grant`,
+      );
+      return;
+    }
+
+    Sentry.captureMessage('RevenueCat consumable refund', {
+      level: 'warning',
+      extra: {
+        userId: taken.userId,
+        package: pkg.slug,
+        requested: taken.amount,
+        clawedBack,
+        transactionId: event.transaction_id,
+        cancelReason: event.cancel_reason,
+      },
+    });
+    this.logger.warn(
+      `RC CANCELLATION (consumable refund): user=${taken.userId} pack=${pkg.slug} clawedBack=${clawedBack}/${taken.amount}`,
     );
   }
 
@@ -678,7 +734,8 @@ export class RevenueCatService {
     // begin before the old one ended. A refund that shortened the CURRENT period
     // (expiry inside it) still expires, which the refund_needs_review fail-safe
     // relies on. An expiry slightly after the start (an early renewal) also
-    // still expires: on any doubt this keeps the old behaviour, never free access.
+    // still expires: on any doubt this keeps the old behaviour. The stored
+    // start is always the store's purchase time (see requirePeriodStart).
     const existing = await this.findSubscriptionByTxKey(platform, txKey);
     if (
       existing?.status === 'ACTIVE' &&
@@ -897,26 +954,82 @@ export class RevenueCatService {
   }
 
   /** Whether a refund for this store transaction has already been recorded. */
-  private async isRefundRecorded(transactionId: string): Promise<boolean> {
-    const row = await this.prisma.transaction.findUnique({
+  private async isRefundRecorded(
+    transactionId: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<boolean> {
+    const row = await client.transaction.findUnique({
       where: { stripePaymentId: `rc-refund:${transactionId}` },
       select: { id: true },
     });
     return !!row;
   }
 
-  /** The CreditLedger reason of a pack grant — one builder, so the refund lookup can't drift from it. */
-  private packGrantReason(slug: string, key: string): string {
-    return `iap-credit-pack:${slug}:${key}`;
+  /**
+   * Serialise a pack's purchase and its refund. Both take this lock FIRST in their
+   * transaction, so whichever runs second waits for the first to commit and then
+   * sees its row (READ COMMITTED — each statement reads a fresh snapshot). Without
+   * it the purchase could see no refund while the refund sees no grant, leaving
+   * the customer refunded AND holding the credits. Released at commit/rollback.
+   */
+  private async lockPackTransaction(tx: Prisma.TransactionClient, event: RevenueCatEvent): Promise<void> {
+    const key = `rc-pack:${event.transaction_id ?? event.id}`;
+    // $executeRaw, not $queryRaw: the function returns void, which Prisma cannot deserialise.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
   }
 
-  /** Whether this pack purchase's credits were actually granted (its ledger row exists). */
-  private async isPackGranted(userId: string, slug: string, transactionId: string): Promise<boolean> {
-    const row = await this.prisma.creditLedger.findFirst({
-      where: { userId, reason: this.packGrantReason(slug, transactionId) },
-      select: { id: true },
+  /** The recorded sale of a pack, by store transaction (UNIQUE key). */
+  private async findPackSale(
+    transactionId: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<{ userId: string; amount: Prisma.Decimal } | null> {
+    return client.transaction.findUnique({
+      where: { stripePaymentId: `rc-purchase:${transactionId}` },
+      select: { userId: true, amount: true },
     });
-    return !!row;
+  }
+
+  /**
+   * The grant this store transaction produced: who received it and how much.
+   * Found through the sale row (UNIQUE key) and then its ledger row, so a sale
+   * recorded without a grant reads as "not granted". Matched on prefix + store
+   * transaction rather than the full reason — the pack's slug is admin-editable.
+   */
+  private async findPackGrant(
+    tx: Prisma.TransactionClient,
+    transactionId: string,
+  ): Promise<{ userId: string; amount: number; priceUsd: Prisma.Decimal } | null> {
+    const sale = await this.findPackSale(transactionId, tx);
+    if (!sale) return null;
+    const grant = await tx.creditLedger.findFirst({
+      where: {
+        userId: sale.userId,
+        reason: { startsWith: PACK_GRANT_REASON_PREFIX, endsWith: `:${transactionId}` },
+      },
+      select: { amount: true },
+    });
+    return grant ? { userId: sale.userId, amount: grant.amount, priceUsd: sale.amount } : null;
+  }
+
+  /**
+   * Start of the period an activation paid for. RevenueCat sends
+   * `purchased_at_ms` on every subscription event; one without it is NOT
+   * acknowledged (500 → retry) rather than given an invented start. Any invented
+   * value is unsafe: too late, and handleExpiration reads a genuine EXPIRATION as
+   * stale and leaves free access; and it is the monthly-credit idempotency key,
+   * so a value that differs between deliveries grants the month twice.
+   */
+  private requirePeriodStart(event: RevenueCatEvent): Date {
+    if (event.purchased_at_ms) return new Date(event.purchased_at_ms);
+    Sentry.captureMessage('revenuecat.missing_purchase_date', {
+      level: 'error',
+      tags: { eventType: event.type },
+      extra: { eventId: event.id, productId: event.product_id, environment: event.environment },
+    });
+    throw new RevenueCatEventNotProcessableError(
+      'missing_purchase_date',
+      `RC ${event.type} ${event.id}: no purchased_at_ms — not acknowledged, RevenueCat will retry`,
+    );
   }
 
   /** Log + Sentry warning for an activation we deliberately did not apply. */

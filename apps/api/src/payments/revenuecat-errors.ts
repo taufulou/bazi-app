@@ -10,7 +10,7 @@
  */
 export class RevenueCatEventNotProcessableError extends Error {
   constructor(
-    readonly reason: 'unmapped_product' | 'unknown_app_user',
+    readonly reason: 'unmapped_product' | 'unknown_app_user' | 'missing_purchase_date',
     message: string,
   ) {
     super(message);

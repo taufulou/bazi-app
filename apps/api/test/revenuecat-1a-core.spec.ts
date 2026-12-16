@@ -21,6 +21,7 @@ const mockPrisma = {
   transaction: { create: jest.fn(), findUnique: jest.fn() },
   monthlyCreditsLog: { findUnique: jest.fn() },
   creditLedger: { findFirst: jest.fn() },
+  $executeRaw: jest.fn(), // the pack purchase/refund lock
   $transaction: jest.fn(),
 };
 
@@ -89,7 +90,7 @@ describe('RevenueCatService — 1A-core', () => {
     mockPrisma.transaction.create.mockResolvedValue({});
     mockPrisma.transaction.findUnique.mockResolvedValue(null);
     mockPrisma.monthlyCreditsLog.findUnique.mockResolvedValue(null);
-    mockPrisma.creditLedger.findFirst.mockResolvedValue({ id: 'ledger-grant' });
+    mockPrisma.creditLedger.findFirst.mockResolvedValue({ amount: 12 });
     mockPrisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(mockPrisma));
     mockEntitlements.syncUserTier.mockResolvedValue({ tier: 'FREE', changed: true });
     mockEntitlements.clawbackCredits.mockResolvedValue({ clawedBack: 15 });
@@ -143,7 +144,7 @@ describe('RevenueCatService — 1A-core', () => {
     it('an inactive pack still grants its credits — and warns', async () => {
       mockPrisma.creditPackage.findFirst.mockResolvedValue({ ...PACK, isActive: false });
       await svc.handleEvent(makeEvent({ type: 'NON_RENEWING_PURCHASE', product_id: 'com.tianming.app.credits.12' }));
-      expect(mockEntitlements.grantCredits).toHaveBeenCalledWith('user-buyer', 12, expect.any(String));
+      expect(mockEntitlements.grantCredits).toHaveBeenCalledWith('user-buyer', 12, expect.any(String), expect.anything());
       expect(sentryNames()).toContain('revenuecat.inactive_product_purchased');
     });
   });
@@ -557,53 +558,287 @@ describe('RevenueCatService — 1A-core', () => {
     });
   });
 
-  describe('PR #76 review — a credit-pack refund that arrives before its purchase', () => {
+  describe('PR #76 review — an activation RevenueCat sends without purchased_at_ms', () => {
+    it.each(['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION'])(
+      '%s is not acknowledged and writes nothing — a period start is never invented',
+      async (type) => {
+        mockPrisma.subscription.findFirst.mockResolvedValue(subRow());
+        await expect(svc.handleEvent(makeEvent({ type, purchased_at_ms: undefined }))).rejects.toMatchObject({
+          reason: 'missing_purchase_date',
+        });
+        expect(sentryCall('revenuecat.missing_purchase_date')?.[1]).toMatchObject({ level: 'error' });
+        expect(mockPrisma.subscription.create).not.toHaveBeenCalled();
+        expect(mockPrisma.subscription.update).not.toHaveBeenCalled();
+        expect(mockEntitlements.grantMonthlyCreditsForGoverningSub).not.toHaveBeenCalled();
+      },
+    );
+
+    it('a non-IAP store is still acknowledged first', async () => {
+      await expect(
+        svc.handleEvent(makeEvent({ store: 'STRIPE', purchased_at_ms: undefined })),
+      ).resolves.toBeUndefined();
+    });
+  });
+
+  it('REFUND_REVERSED pages a human and is acknowledged — nothing is applied automatically', async () => {
+    await expect(svc.handleEvent(makeEvent({ type: 'REFUND_REVERSED' }))).resolves.toBeUndefined();
+    expect(sentryCall('revenuecat.refund_reversed')?.[1]).toMatchObject({
+      level: 'error',
+      extra: { transactionId: 'apple_tx_1' },
+    });
+    expect(mockPrisma.subscription.update).not.toHaveBeenCalled();
+    expect(mockEntitlements.grantCredits).not.toHaveBeenCalled();
+  });
+
+  // ============================================================
+  // Credit packs — purchase and refund, in either order, at the same moment, and
+  // with the database failing part-way. Driven against a small in-memory store
+  // whose $transaction really rolls back and whose lock really waits: a mock that
+  // always returns a row cannot tell "atomic" from "not".
+  // ============================================================
+  describe('PR #76 review — credit-pack purchase and refund', () => {
     const packEvent = (overrides: Partial<RevenueCatEvent>) =>
       makeEvent({ product_id: 'com.tianming.app.credits.12', transaction_id: 'apple_pack_1', ...overrides });
-    beforeEach(() => mockPrisma.creditPackage.findFirst.mockResolvedValue(PACK));
+    const purchase = (o: Partial<RevenueCatEvent> = {}) => packEvent({ id: 'evt_p', type: 'NON_RENEWING_PURCHASE', ...o });
+    const refund = (o: Partial<RevenueCatEvent> = {}) =>
+      packEvent({ id: 'evt_r', type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', ...o });
 
-    it('the refund of a never-granted pack records the REFUND row but claws back NOTHING (exact grant query)', async () => {
-      mockPrisma.creditLedger.findFirst.mockResolvedValue(null);
-      await svc.handleEvent(packEvent({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT' }));
-      expect(mockPrisma.transaction.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ stripePaymentId: 'rc-refund:apple_pack_1', type: 'REFUND' }),
+    type Sale = { userId: string; stripePaymentId: string; type: string; amount: number };
+    type Grant = { userId: string; amount: number; reason: string };
+    let sales: Sale[];
+    let ledger: Grant[];
+    let locks: Map<string, Promise<void>>;
+    /** Throws once, at the named step — a database error in the middle. */
+    let failOnce: string | null;
+    let packService: RevenueCatService;
+    /** Which account app_user_id resolves to; null = deleted, '' = never seen. */
+    let account: string | null;
+
+    const balance = (userId: string) => ledger.filter((l) => l.userId === userId).reduce((n, l) => n + l.amount, 0);
+    const step = async (name: string) => {
+      await new Promise((r) => setImmediate(r)); // let the other event interleave
+      if (failOnce === name) {
+        failOnce = null;
+        throw new Error(`db down: ${name}`);
+      }
+    };
+
+    beforeEach(() => {
+      sales = [];
+      ledger = [{ userId: 'user-buyer', amount: 20, reason: 'other' }]; // the customer's OTHER credits
+      locks = new Map();
+      failOnce = null;
+      account = 'user-buyer';
+
+      const client = (pending: { sales: Sale[]; ledger: Grant[] }, onLock: (key: string) => Promise<void>) => ({
+        $executeRaw: async (sql: TemplateStringsArray, key: string) => {
+          expect(sql.join('?')).toBe('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))');
+          await onLock(key);
+        },
+        transaction: {
+          create: async ({ data }: { data: Sale }) => {
+            await step(`create ${data.type}`);
+            if ([...sales, ...pending.sales].some((s) => s.stripePaymentId === data.stripePaymentId)) throw P2002();
+            pending.sales.push(data);
+          },
+          findUnique: async ({ where }: { where: { stripePaymentId: string } }) => {
+            await step('find transaction');
+            return [...sales, ...pending.sales].find((s) => s.stripePaymentId === where.stripePaymentId) ?? null;
+          },
+        },
+        creditLedger: {
+          findFirst: async ({ where }: { where: { userId: string; reason: { startsWith: string; endsWith: string } } }) => {
+            await step('find grant');
+            return (
+              [...ledger, ...pending.ledger].find(
+                (l) =>
+                  l.userId === where.userId &&
+                  l.reason.startsWith(where.reason.startsWith) &&
+                  l.reason.endsWith(where.reason.endsWith),
+              ) ?? null
+            );
+          },
+        },
+        pending,
       });
-      expect(mockPrisma.creditLedger.findFirst).toHaveBeenCalledWith({
-        where: { userId: 'user-buyer', reason: 'iap-credit-pack:value-12:apple_pack_1' },
-        select: { id: true },
-      });
-      expect(mockEntitlements.clawbackCredits).not.toHaveBeenCalled();
-      expect(sentryNames()).toContain('revenuecat.refund_before_purchase');
+      type Client = ReturnType<typeof client>;
+
+      // Outside a transaction every write lands immediately (autocommit).
+      const auto = client({ sales, ledger }, async () => undefined);
+      const prisma = {
+        ...auto,
+        user: {
+          findUnique: async () => (account ? { id: account } : null),
+          findFirst: async () => (account === null ? { id: 'deleted-row' } : null),
+        },
+        creditPackage: { findFirst: async () => PACK },
+        $transaction: async (fn: (tx: Client) => Promise<void>) => {
+          const pending = { sales: [] as Sale[], ledger: [] as Grant[] };
+          const releases: Array<() => void> = [];
+          try {
+            await fn(
+              client(pending, async (key) => {
+                while (locks.has(key)) await locks.get(key);
+                let release!: () => void;
+                locks.set(key, new Promise<void>((r) => (release = r)));
+                releases.push(() => {
+                  locks.delete(key);
+                  release();
+                });
+              }),
+            );
+            await step('commit');
+            sales.push(...pending.sales);
+            ledger.push(...pending.ledger);
+          } finally {
+            releases.forEach((r) => r());
+          }
+        },
+      };
+      const write = (tx: Client | undefined) => (tx ? tx.pending.ledger : ledger);
+      const entitlements = {
+        grantCredits: async (userId: string, amount: number, reason: string, tx?: Client) => {
+          await step('grant');
+          write(tx).push({ userId, amount, reason });
+        },
+        clawbackCredits: async (userId: string, amount: number, reason: string, tx?: Client) => {
+          await step('clawback');
+          write(tx).push({ userId, amount: -amount, reason });
+          return { clawedBack: amount };
+        },
+      };
+      packService = new RevenueCatService(prisma as never, entitlements as never, mockConfig as never);
     });
 
-    it('the refund of a granted pack claws it back as before', async () => {
-      await svc.handleEvent(packEvent({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT' }));
-      expect(mockEntitlements.clawbackCredits).toHaveBeenCalledWith('user-buyer', 12, 'iap-refund:value-12:apple_pack_1');
+    it('purchase, then refund: the pack is granted and then taken back', async () => {
+      await packService.handleEvent(purchase());
+      expect(balance('user-buyer')).toBe(32);
+      await packService.handleEvent(refund());
+      expect(balance('user-buyer')).toBe(20);
+      expect(sentryNames()).toEqual(['RevenueCat consumable refund']);
     });
 
-    it('a refund with no transaction_id cannot look the grant up — claws back as before', async () => {
-      await svc.handleEvent(packEvent({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', transaction_id: undefined }));
-      expect(mockPrisma.creditLedger.findFirst).not.toHaveBeenCalled();
-      expect(mockEntitlements.clawbackCredits).toHaveBeenCalled();
+    it('refund first: nothing is taken from the customer’s other credits, and the purchase then grants nothing', async () => {
+      await packService.handleEvent(refund());
+      expect(balance('user-buyer')).toBe(20);
+      await packService.handleEvent(purchase());
+      expect(balance('user-buyer')).toBe(20);
+      expect(sales.map((s) => s.stripePaymentId).sort()).toEqual(['rc-purchase:apple_pack_1', 'rc-refund:apple_pack_1']);
+      expect(sentryNames()).toEqual(['revenuecat.refund_before_purchase', 'revenuecat.refunded_purchase_not_granted']);
     });
 
-    it('the purchase of an already-refunded pack records the sale but grants NOTHING (exact refund query)', async () => {
-      mockPrisma.transaction.findUnique.mockResolvedValue({ id: 'tx-refund' });
-      await svc.handleEvent(packEvent({ type: 'NON_RENEWING_PURCHASE' }));
-      expect(mockPrisma.transaction.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ stripePaymentId: 'rc-purchase:apple_pack_1', type: 'CREDIT_PURCHASE' }),
-      });
-      expect(mockPrisma.transaction.findUnique).toHaveBeenCalledWith({
-        where: { stripePaymentId: 'rc-refund:apple_pack_1' },
-        select: { id: true },
-      });
-      expect(mockEntitlements.grantCredits).not.toHaveBeenCalled();
-      expect(sentryNames()).toContain('revenuecat.refunded_purchase_not_granted');
+    it.each([
+      ['purchase first', () => [purchase(), refund()]],
+      ['refund first', () => [refund(), purchase()]],
+    ])('both at the same moment (%s): never both refunded and keeping the credits', async (_n, events) => {
+      await Promise.all(events().map((e) => packService.handleEvent(e)));
+      expect(balance('user-buyer')).toBe(20);
     });
 
-    it('a purchase with no refund grants, under the reason the refund looks up', async () => {
-      await svc.handleEvent(packEvent({ type: 'NON_RENEWING_PURCHASE' }));
-      expect(mockEntitlements.grantCredits).toHaveBeenCalledWith('user-buyer', 12, 'iap-credit-pack:value-12:apple_pack_1');
+    it('a duplicate of either event changes nothing', async () => {
+      await packService.handleEvent(purchase());
+      await packService.handleEvent(purchase({ id: 'evt_p2' }));
+      expect(balance('user-buyer')).toBe(32);
+      await packService.handleEvent(refund());
+      await packService.handleEvent(refund({ id: 'evt_r2' }));
+      expect(balance('user-buyer')).toBe(20);
+    });
+
+    it.each(['create CREDIT_PURCHASE', 'find transaction', 'grant', 'commit'])(
+      'a database error at "%s" fails the purchase WHOLE, so the retry still grants — once',
+      async (where) => {
+        failOnce = where;
+        await expect(packService.handleEvent(purchase())).rejects.toThrow('db down');
+        expect(sales).toEqual([]);
+        await packService.handleEvent(purchase());
+        expect(balance('user-buyer')).toBe(32);
+      },
+    );
+
+    it.each(['find transaction', 'find grant', 'create REFUND', 'clawback', 'commit'])(
+      'a database error at "%s" fails the refund WHOLE, so the retry still takes the credits back — once',
+      async (where) => {
+        await packService.handleEvent(purchase());
+        failOnce = where;
+        await expect(packService.handleEvent(refund())).rejects.toThrow('db down');
+        expect(balance('user-buyer')).toBe(32);
+        await packService.handleEvent(refund());
+        expect(balance('user-buyer')).toBe(20);
+      },
+    );
+
+    it('a refund that resolves to a different account takes the credits from the one that received them', async () => {
+      await packService.handleEvent(purchase());
+      account = 'user-merged';
+      ledger.push({ userId: 'user-merged', amount: 50, reason: 'other' });
+      await packService.handleEvent(refund());
+      expect(balance('user-buyer')).toBe(20);
+      expect(balance('user-merged')).toBe(50);
+      expect(sales.find((s) => s.type === 'REFUND')?.userId).toBe('user-buyer');
+    });
+
+    it('a refund that resolves to a DELETED account still takes the credits from the one that received them', async () => {
+      await packService.handleEvent(purchase());
+      account = null;
+      await packService.handleEvent(refund());
+      expect(balance('user-buyer')).toBe(20);
+    });
+
+    it('a refund whose ids were never seen still settles against the recorded sale', async () => {
+      await packService.handleEvent(purchase());
+      account = '';
+      await packService.handleEvent(refund());
+      expect(balance('user-buyer')).toBe(20);
+    });
+
+    it('a refund with no sale and never-seen ids is retried', async () => {
+      account = '';
+      await expect(packService.handleEvent(refund())).rejects.toMatchObject({ reason: 'unknown_app_user' });
+      expect(sales).toEqual([]);
+    });
+
+    it('a refund with no sale and a deleted account is acknowledged, writing nothing', async () => {
+      account = null;
+      await packService.handleEvent(refund());
+      expect(sales).toEqual([]);
+    });
+
+    it('the REFUND row carries the amount the SALE recorded, not today’s price', async () => {
+      await packService.handleEvent(purchase());
+      sales[0].amount = 4.99; // sold before a price change
+      await packService.handleEvent(refund());
+      expect(sales.find((x) => x.type === 'REFUND')?.amount).toBe(4.99);
+    });
+
+    it('takes back what was GRANTED, not what the pack holds today, under any slug', async () => {
+      sales.push({ userId: 'user-buyer', stripePaymentId: 'rc-purchase:apple_pack_1', type: 'CREDIT_PURCHASE', amount: 9.99 });
+      ledger.push({ userId: 'user-buyer', amount: 10, reason: 'iap-credit-pack:old-slug:apple_pack_1' });
+      await packService.handleEvent(refund());
+      expect(balance('user-buyer')).toBe(20);
+    });
+
+    it('a sale recorded WITHOUT a grant is not a grant — whatever else the ledger holds', async () => {
+      sales.push({ userId: 'user-buyer', stripePaymentId: 'rc-purchase:apple_pack_1', type: 'CREDIT_PURCHASE', amount: 9.99 });
+      ledger.push(
+        { userId: 'user-buyer', amount: 12, reason: 'iap-credit-pack:value-12:apple_pack_2' }, // another pack
+        { userId: 'user-buyer', amount: 5, reason: 'iap-credit-pack:value-12:99apple_pack_1' }, // id that merely ends the same
+        { userId: 'user-buyer', amount: 15, reason: 'iap-sub-refund:PRO:rc-refund:apple_pack_1' }, // not a pack grant
+      );
+      await packService.handleEvent(refund());
+      expect(balance('user-buyer')).toBe(52);
+      expect(sentryNames()).toEqual(['revenuecat.refund_before_purchase']);
+    });
+
+    it('another purchase’s grant is never mistaken for this one', async () => {
+      await packService.handleEvent(purchase({ transaction_id: 'apple_pack_2' }));
+      await packService.handleEvent(refund());
+      expect(balance('user-buyer')).toBe(32);
+    });
+
+    it('a refund with no transaction_id cannot look the purchase up — claws back from its own account', async () => {
+      await packService.handleEvent(purchase());
+      await packService.handleEvent(refund({ transaction_id: undefined }));
+      expect(balance('user-buyer')).toBe(20);
     });
   });
 });

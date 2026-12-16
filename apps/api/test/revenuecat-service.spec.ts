@@ -30,6 +30,7 @@ const mockPrisma = {
   // Implementation set in beforeEach (it invokes the callback with this same
   // mock and propagates its rejection — so a test can tell whether a P2002 is
   // caught inside or outside the transaction).
+  $executeRaw: jest.fn(), // the pack purchase/refund lock
   $transaction: jest.fn(),
 };
 
@@ -78,7 +79,7 @@ describe('RevenueCatService', () => {
     mockPrisma.user.findFirst.mockResolvedValue(null);
     mockPrisma.transaction.findUnique.mockResolvedValue(null);
     mockPrisma.monthlyCreditsLog.findUnique.mockResolvedValue(null);
-    mockPrisma.creditLedger.findFirst.mockResolvedValue({ id: 'ledger-grant' }); // the pack was granted
+    mockPrisma.creditLedger.findFirst.mockResolvedValue({ amount: 12 }); // the pack was granted
     mockPrisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(mockPrisma));
     mockEntitlements.syncUserTier.mockResolvedValue({ tier: 'PRO', changed: true });
   });
@@ -149,7 +150,7 @@ describe('RevenueCatService', () => {
 
     await svc.handleEvent(makeEvent({ type: 'NON_RENEWING_PURCHASE', product_id: 'com.tianming.credits.12', transaction_id: 'apple_consumable_1' }));
 
-    expect(mockEntitlements.grantCredits).toHaveBeenCalledWith('user-buyer', 12, expect.stringContaining('iap-credit-pack:value-12'));
+    expect(mockEntitlements.grantCredits).toHaveBeenCalledWith('user-buyer', 12, expect.stringContaining('iap-credit-pack:value-12'), mockPrisma);
     expect(mockPrisma.transaction.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ type: 'CREDIT_PURCHASE' }) }),
     );
@@ -160,9 +161,10 @@ describe('RevenueCatService', () => {
   it('CANCELLATION (consumable) claws back credits + Sentry alert', async () => {
     mockPrisma.creditPackage.findFirst.mockResolvedValue({ slug: 'value-12', creditAmount: 12, priceUsd: 4.99, isActive: true });
 
+    mockPrisma.transaction.findUnique.mockResolvedValue({ userId: 'user-buyer' }); // the sale row
     await svc.handleEvent(makeEvent({ type: 'CANCELLATION', product_id: 'com.tianming.credits.12', transaction_id: 'apple_consumable_1', cancel_reason: 'CUSTOMER_SUPPORT' }));
 
-    expect(mockEntitlements.clawbackCredits).toHaveBeenCalledWith('user-buyer', 12, expect.stringContaining('iap-refund:value-12'));
+    expect(mockEntitlements.clawbackCredits).toHaveBeenCalledWith('user-buyer', 12, expect.stringContaining('iap-refund:value-12'), mockPrisma);
     expect(mockCaptureMessage).toHaveBeenCalledWith('RevenueCat consumable refund', expect.objectContaining({ level: 'warning' }));
     expect(mockEntitlements.syncUserTier).not.toHaveBeenCalled();
   });

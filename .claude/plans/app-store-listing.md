@@ -143,7 +143,7 @@ if App Store Connect turns out to count characters, there is room to add more).
 | Privacy Policy URL | https://tianmingapp.com/privacy | 1B route, public |
 | Support URL | https://tianmingapp.com/support | 1B route, public |
 | Marketing URL | https://tianmingapp.com | optional |
-| Copyright | 2026 Roger Lim | ⚠️ owner to confirm the legal name shown — it must match the developer name on the account |
+| Copyright | 2026 Roger Lim | confirmed by owner 2026-11-25 |
 | Version 1.0 "What's New" | (not shown for a first version) | |
 
 ## Claims to confirm before this goes in (owner)
@@ -153,12 +153,12 @@ if App Store Connect turns out to count characters, there is room to add more).
    命盤資料回答」, not 「只依據」 — the anti-hallucination layers make it the
    rule, not a guarantee.
 2. (resolved, owner 2026-11-25) The signup-bonus line and the 紫微 keyword are
-   removed. ⚠️ The app itself STILL grants 3 credits at signup
-   (`SIGNUP_BONUS_CREDITS`), and a home banner says 「首次分析免費」 — owner to decide.
+   removed, and the app no longer grants credits at signup
+   (`SIGNUP_BONUS_CREDITS = 0`); the 「首次分析免費」 banners are gone too.
 3. **「依據《子平真詮》、《滴天髓》、《窮通寶鑑》等經典」** — the engine's rules
    cite these (see CLAUDE.md, calculation sections). Fine as "based on"; we do
    not claim agreement with every school.
-4. Copyright name — see the table.
+4. (resolved, owner 2026-11-25) Copyright: 2026 Roger Lim.
 
 ## Counts (filled by script)
 

@@ -46,7 +46,7 @@ test.describe('Pricing Page', () => {
 
   test('displays page title and subtitle', async ({ page }) => {
     await expect(page.getByText('選擇您的方案')).toBeVisible();
-    await expect(page.getByText('從免費體驗到無限探索')).toBeVisible();
+    await expect(page.getByText('從免費排盤到深入解讀')).toBeVisible();
   });
 
   test('shows all three plan cards', async ({ page }) => {
@@ -58,7 +58,7 @@ test.describe('Pricing Page', () => {
   test('shows plan descriptions', async ({ page }) => {
     await expect(page.getByText('適合初次體驗八字命理的用戶')).toBeVisible();
     await expect(page.getByText('全方位命理分析')).toBeVisible();
-    await expect(page.getByText('每月 50 次解讀，專為命理愛好者打造')).toBeVisible();
+    await expect(page.getByText('點數最多，專為命理愛好者打造')).toBeVisible();
   });
 
   test('shows recommended badge on Pro plan', async ({ page }) => {
@@ -66,9 +66,9 @@ test.describe('Pricing Page', () => {
   });
 
   test('shows reading counts for each plan', async ({ page }) => {
-    await expect(page.getByText('每月 5 次解讀')).toBeVisible();
-    await expect(page.getByText('每月 15 次解讀')).toBeVisible();
-    await expect(page.getByText('50 次解讀/月')).toBeVisible();
+    await expect(page.getByText('每月 5 點')).toBeVisible();
+    await expect(page.getByText('每月 15 點')).toBeVisible();
+    await expect(page.getByText('每月 50 點')).toBeVisible();
   });
 
   // ============================================================
@@ -175,17 +175,8 @@ test.describe('Pricing Page', () => {
   // ============================================================
 
   test('shows feature checkmarks on plan cards', async ({ page }) => {
-    // Basic plan features
-    await expect(page.getByText('完整八字終身運分析')).toBeVisible();
-    await expect(page.getByText('命盤視覺化圖表')).toBeVisible();
-
-    // Pro plan features
-    await expect(page.getByText('全部 5 種解讀類型')).toBeVisible();
-    await expect(page.getByText('PDF 報告匯出').first()).toBeVisible();
-
-    // Master plan features
-    await expect(page.getByText('50 次命理解讀/月')).toBeVisible();
-    await expect(page.getByText('搶先體驗新功能').first()).toBeVisible();
+    await expect(page.getByText('日運、月運、年運可查看更多日期').first()).toBeVisible();
+    await expect(page.getByText(/AI 命理師對話/).first()).toBeVisible();
   });
 
   // ============================================================
@@ -232,12 +223,11 @@ test.describe('Pricing Page', () => {
     const table = page.locator('table');
 
     // Feature rows
-    await expect(table.getByText('每月解讀次數')).toBeVisible();
-    await expect(table.getByText('八字終身運').first()).toBeVisible();
+    await expect(table.getByText('每月點數')).toBeVisible();
+    await expect(table.getByText('四柱排盤')).toBeVisible();
 
     // Free tier values
-    await expect(table.getByText('1 次（終身）')).toBeVisible();
-    await expect(table.getByText('預覽')).toBeVisible();
+    await expect(table.getByText('當期')).toBeVisible();
   });
 
   // ============================================================

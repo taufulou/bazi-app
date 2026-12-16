@@ -345,9 +345,17 @@ export class EntitlementsService {
       // Atomic non-negative decrement: GREATEST clamps at 0 within the same
       // row-locked UPDATE, so concurrent clawbacks (or a clawback racing a
       // normal spend) can never drive credits below 0. The CTE captures the
-      // pre-update balance to report the amount actually removed.
+      // pre-update balance to report the amount actually removed — the row
+      // lock is what makes that true: without it the CTE reads the statement's
+      // snapshot while the UPDATE re-reads the row, so a spend committing in
+      // between left a ledger row bigger than what was taken.
+      //
+      // ⚠️ FOR NO KEY UPDATE, not FOR UPDATE. Refunds INSERT a transactions row
+      // first, whose foreign key holds KEY SHARE on this user; FOR UPDATE
+      // conflicts with that, so two refunds for one customer deadlocked (measured:
+      // 56 of 60). NO KEY UPDATE is the lock the UPDATE takes anyway.
       const rows = await tx.$queryRaw<Array<{ clawed_back: number }>>(Prisma.sql`
-        WITH before AS (SELECT credits AS c FROM "users" WHERE id = ${userId})
+        WITH before AS (SELECT credits AS c FROM "users" WHERE id = ${userId} FOR NO KEY UPDATE)
         UPDATE "users" u
         SET credits = GREATEST(u.credits - ${amount}::int, 0)
         FROM before

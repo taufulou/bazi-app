@@ -442,8 +442,15 @@ migration, which that spec reads.
 - Membership refund (CANCELLATION + `CUSTOMER_SUPPORT`, expiry past): REFUND row
   + that period's clawback in ONE transaction, then expire (expire runs even on
   a duplicate). Anything else → `refund_needs_review`, access left.
-- Credit-pack refund claws back only if the pack's GRANT ledger row exists;
-  otherwise it records the REFUND row and the later purchase grants nothing.
+- Credit packs: sale row + refund check + grant are ONE `$transaction`, and so
+  are refund row + grant lookup + clawback — a row committed ahead of its effect
+  makes the retry skip it (P2002) and a paying customer loses the credits. Both
+  take `lockPackTransaction` (advisory lock on the store transaction) FIRST;
+  measured on real Postgres, removing it corrupted 57 of 60 simultaneous pairs.
+  A refund takes back what was granted, from the account that received it.
+- An activation without `purchased_at_ms` throws (500 → retry,
+  `revenuecat.missing_purchase_date`) — never invent a period start: too late and
+  a genuine EXPIRATION looks stale; unstable and the month is granted twice.
 - `PaymentEnvironment` (SANDBOX/PRODUCTION) is stored on subscriptions and
   transactions. Every new `revenuecat.*` alert is in
   `docs/ops/incident-runbook.md` — add new ones there.
@@ -4940,6 +4947,12 @@ path**: Stripe's portal has "Charge timing → Invoice prorations immediately", 
 same invoice with no code change.
 
 ### The signup grant: let the DB say who inserted, never a prior read
+
+> **The bonus is 0 since 2026-11-25** (owner: no free credits for new accounts).
+> `SIGNUP_BONUS_CREDITS` in `apps/api/src/common/signup-bonus.ts` is the one
+> switch; the rules below stay in place and tested at 3, so a future bonus cannot
+> return without them. Bringing it back also means bringing back its copy (home
+> banners, pricing table).
 
 There are **three** insert sites for a `User` (`ensureUser`'s auto-create fallback, and both create
 branches in the Clerk webhook), and each must ledger the 3-credit bonus **exactly once** or

@@ -218,7 +218,8 @@ silently dropped, losing the purchase):
 
 Known gap, recorded: `REFUND_REVERSED` and `SUBSCRIPTION_EXTENDED` stay
 log-only (`default:`), so a reversed Apple refund leaves the row EXPIRED until
-the next renewal.
+the next renewal. (2026-11-25: `REFUND_REVERSED` now raises the
+`revenuecat.refund_reversed` alert; restoring is still manual.)
 
 **Tests** use `Date.now()`-relative expiries (the fixture default `2026-03-01`
 is in the past) and assert call arguments where a mock would otherwise return

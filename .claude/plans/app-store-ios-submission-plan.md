@@ -138,8 +138,8 @@ dashboard, owner approves each save · **[V]** verification with evidence.
 
 | # | Step | Who |
 |---|---|---|
-| 0.1 | ✅ Accepted 2026-11-21 (row shows Pending User Info) — **Paid Applications** agreement | O |
-| 0.2 | Bank account ✅ added 2026-11-21. Tax form ⏳ — waits on the address fix if it pre-fills the wrong address. Legal address ⏳ change requested via Membership details 2026-11-21 (Apple verifies, up to ~2 weeks). Then wait for **Active** | O |
+| 0.1 | ✅ **Active** — confirmed from the owner's App Store Connect screenshots 2026-12-16 (accepted 2026-11-21; runs to 2027-11-10) — **Paid Applications** agreement | O |
+| 0.2 | ✅ Done 2026-12-16: bank account Active, W-8BEN and Certificate of Foreign Status both Active, legal address corrected. **Phase 2 is unblocked** | O |
 | 0.3 | ✅ Applied 2026-11-21 — App Store Small Business Program (approval pending) | O |
 | 0.4 | ✅ Done 2026-11-21. The App ID `com.tianming.app` ("XC com tianming app", created by Xcode during the personal-team device builds) already existed under team `5W93NMYV2B` — the paid individual membership kept the same Team ID, so no new ID was needed. **Sign in with Apple** enabled (primary App ID) and verified; In-App Purchase was already on. Old provisioning profiles are invalidated — EAS regenerates them | D |
 | 0.5 | ✅ Done 2026-11-21. App Store Connect record created: name 天命：八字命理, primary language Chinese (Traditional), bundle ID `com.tianming.app`, SKU `tianming-ios` (permanent), Full Access. Status "iOS 1.0 Prepare for Submission" | D |
@@ -411,7 +411,7 @@ same coverage. D2/D12 stand unless the owner changes them.
 | 6.5 | App Privacy labels from `docs/security/data-inventory-and-retention.md`. Birth date/time/place is "Other User Content", not Apple's "Sensitive Info" list **[belief 75%]** — decide deliberately. No tracking, no ATT | D, owner confirms |
 | 6.6 | Privacy, Support and Terms URLs on `tianmingapp.com` | D |
 | 6.7 | Attach the 7 in-app purchases to the version. Annual is not part of this submission (D16) | D |
-| 6.8 | Audit the live home-screen banners for web-only promotions or claims | C, owner |
+| 6.8 | Audit the live home-screen banners for web-only promotions or claims — **built-in slides done 2026-11-25** (no free-reading, accuracy, 紫微 or 事業合盤 claims; shared reading descriptions too, guarded by `app-store-guards.test.ts`). Still to check: banners uploaded in the PRODUCTION admin panel, which replace the built-in ones | C, owner |
 | 6.9 | Demo account: strong unique password, a birth profile, credits added through the ledgered admin path, no membership, consent state stated in the notes. A script re-creates it, because a reviewer testing deletion will delete it | C |
 | 6.10 | Review notes: sign-in, where the store is, AI provider and consent, why an account is required (readings and credits are saved per account), and the 4.3(b) case | C drafts, owner approves |
 | 6.11 | Select the final build, set **manual release** | D |

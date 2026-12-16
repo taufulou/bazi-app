@@ -1,6 +1,16 @@
 import { ClerkWebhookController } from '../src/webhooks/clerk-webhook.controller';
 import { SIGNUP_BONUS_LEDGER_REASON } from '../src/common/signup-bonus';
 
+// The bonus has been 0 since 2026-11-25 (pinned in free-spend-vectors.spec.ts).
+// This file tests how a grant is LEDGERED, so it runs the real resolver at 3.
+jest.mock('../src/common/signup-bonus', () => {
+  const actual = jest.requireActual('../src/common/signup-bonus');
+  return {
+    ...actual,
+    resolveSignupCredits: (prisma: unknown, id: string) => actual.resolveSignupCredits(prisma, id, 3),
+  };
+});
+
 /**
  * Phase 1 gate — the Clerk webhook's two money/PII-bearing branches.
  *

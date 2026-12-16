@@ -55,17 +55,17 @@ const FALLBACK_SLIDES: GradientSlide[] = [
     bg: colors.red, // web: red → orange
   },
   {
-    id: 'promo-credits',
-    title: '新用戶專享體驗',
-    subtitle: '首次分析免費，立即探索您的命運密碼',
-    cta: { label: '了解更多', href: '/pricing' },
+    id: 'daily-fortune',
+    title: '每日運勢',
+    subtitle: '查看今日能量指數與五個面向的提醒',
+    cta: { label: '查看今日', href: '/reading/fortune' },
     ornament: '運',
     bg: colors.gold, // web: #B8860B → gold
   },
   {
     id: 'compatibility',
     title: '合盤分析上線',
-    subtitle: '比較兩人八字，探索感情與事業的契合度',
+    subtitle: '比較兩人八字，探索感情的契合度',
     cta: { label: '立即體驗', href: '/reading/compatibility' },
     ornament: '緣',
     bg: colors.textAccent, // web: --text-accent → red

@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth } from "@clerk/nextjs";
-import { DEFAULT_PLANS } from "@repo/shared";
+import { CHAT_FREE_QUOTA_BY_TIER, DEFAULT_PLANS } from "@repo/shared";
 import {
   createSubscriptionCheckout,
   upgradeSubscription,
@@ -29,54 +29,39 @@ interface PlanInfo {
   isRecommended: boolean;
 }
 
+/** What every paid tier adds besides its credits — verified against the API. */
+const MEMBER_FEATURES = [
+  "日運、月運、年運可查看更多日期",
+  "點開命盤術語，看依您命盤的個人化解說",
+];
+
+// ⚠️ Sell only what the API does. Until 2026-11-25 this page counted CREDITS as
+// readings (「每月 5 次解讀」 — a reading costs 3), gated reading types by tier
+// (any account can unlock any type with credits) and listed PDF export, priority
+// AI and VIP support, none of which exist. test/pricing-page.spec.tsx pins it.
 const PLANS: PlanInfo[] = [
   {
     key: "basic",
     name: PAID_TIER_NAMES.BASIC,
     description: "適合初次體驗八字命理的用戶",
-    features: [
-      "每月 5 次命理解讀",
-      "完整八字終身運分析",
-      "基礎流年運勢",
-      "命盤視覺化圖表",
-      "電子郵件客服支援",
-    ],
-    readingsLabel: "每月 5 次解讀",
+    features: [...MEMBER_FEATURES, `每月 ${CHAT_FREE_QUOTA_BY_TIER.BASIC} 則 AI 命理師對話`],
+    readingsLabel: "每月 5 點",
     isRecommended: false,
   },
   {
     key: "pro",
     name: PAID_TIER_NAMES.PRO,
     description: "全方位命理分析，適合深度探索命運",
-    features: [
-      "每月 15 次命理解讀",
-      // The count is the product rows in COMPARISON_ROWS below (八字終身運 ·
-      // 流年運勢 · 八字事業詳批 · 愛情姻緣分析 · 合盤比較). It said 6 after
-      // 先天健康分析 was removed from that table (PR #73) — a paid tier was
-      // promising a product the API no longer creates. Change both together.
-      "全部 5 種解讀類型",
-      "PDF 報告匯出",
-      "優先 AI 分析引擎",
-      "進階流年運勢與流月分析",
-      "優先客服支援",
-    ],
-    readingsLabel: "每月 15 次解讀",
+    features: [...MEMBER_FEATURES, `每月 ${CHAT_FREE_QUOTA_BY_TIER.PRO} 則 AI 命理師對話`],
+    readingsLabel: "每月 15 點",
     isRecommended: true,
   },
   {
     key: "master",
     name: PAID_TIER_NAMES.MASTER,
-    description: "每月 50 次解讀，專為命理愛好者打造",
-    features: [
-      "50 次命理解讀/月",
-      "全部功能完整開放",
-      "搶先體驗新功能",
-      "PDF 報告匯出",
-      "最高優先 AI 分析引擎",
-      "專屬 VIP 客服通道",
-      "合盤比較最多 ~16 次/月",
-    ],
-    readingsLabel: "50 次解讀/月",
+    description: "點數最多，專為命理愛好者打造",
+    features: [...MEMBER_FEATURES, `每月 ${CHAT_FREE_QUOTA_BY_TIER.MASTER} 則 AI 命理師對話`],
+    readingsLabel: "每月 50 點",
     isRecommended: false,
   },
 ];
@@ -84,18 +69,16 @@ const PLANS: PlanInfo[] = [
 // Comparison table rows: [featureLabel, free, basic, pro, master]
 type ComparisonValue = string | boolean;
 const COMPARISON_ROWS: [string, ComparisonValue, ComparisonValue, ComparisonValue, ComparisonValue][] = [
-  ["每月解讀次數", "1 次（終身）", "5 次", "15 次", "50 次"],
-  ["八字終身運", "預覽", true, true, true],
-  ["流年運勢", false, "基礎", "進階", "進階"],
-  ["八字事業詳批", false, false, true, true],
-  ["愛情姻緣分析", false, false, true, true],
-  // 先天健康分析 removed 2026-09-28 — withdrawn from sale (todo #3); a paid tier
-  // must not promise a product the API no longer creates.
-  ["合盤比較", false, false, true, true],
-  ["PDF 報告匯出", false, false, true, true],
-  ["優先 AI 引擎", false, false, true, true],
-  ["搶先體驗新功能", false, false, false, true],
-  ["VIP 專屬客服", false, false, false, true],
+  ["每月點數", false, "5 點", "15 點", "50 點"],
+  ["四柱排盤", true, true, true, true],
+  ["日運、月運、年運", "當期", "更多日期", "更多日期", "更多日期"],
+  ["命盤術語個人化解說", false, true, true, true],
+  [
+    "AI 命理師對話（每月）",
+    "以點數使用",
+    ...(["BASIC", "PRO", "MASTER"].map((t) => `${CHAT_FREE_QUOTA_BY_TIER[t]} 則`) as [string, string, string]),
+  ],
+  ["深入解讀（終身運、流年、事業、愛情、感情合盤）", "以點數解鎖", "以點數解鎖", "以點數解鎖", "以點數解鎖"],
 ];
 
 // ============================================================
@@ -297,7 +280,7 @@ export default function PricingPage() {
       <header className={styles.header}>
         <h1 className={styles.pageTitle}>選擇您的方案</h1>
         <p className={styles.pageSubtitle}>
-          從免費體驗到無限探索，找到最適合您的命理旅程方案
+          從免費排盤到深入解讀，找到最適合您的方案
         </p>
       </header>
 
@@ -589,7 +572,7 @@ export default function PricingPage() {
                 <br />
                 {isUpgradeModal
                   ? "升級後將立即生效，差額將按比例計算並從您的付款方式扣款。"
-                  : "降級後將立即生效，多餘的費用將按比例退回或轉為帳戶餘額。降級後部分進階功能將無法使用。"}
+                  : "降級後將立即生效，多餘的費用將按比例退回或轉為帳戶餘額。降級後每月點數與 AI 對話則數將減少。"}
               </p>
               <div className={styles.upgradeDialogActions}>
                 <button

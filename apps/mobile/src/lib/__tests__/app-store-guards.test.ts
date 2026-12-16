@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import { READING_TYPE_META } from '@repo/shared';
 
 const SRC = path.resolve(__dirname, '../..');
 
@@ -76,6 +77,30 @@ describe('removed copy (F21–F23)', () => {
   const BANNED = ['精準', '紫微斗數', '預見你的一生', '即將推出', '敬請期待', '婚變危機預測'];
   it.each(BANNED)('%s appears in no user-visible literal', (phrase) => {
     const hits = FILES.filter((f) => literalTexts(parse(f)).some((t) => t.includes(phrase))).map(rel);
+    expect(hits).toEqual([]);
+  });
+
+  // 首頁 and 解讀 render these from @repo/shared, outside the src sweep above.
+  it.each(['lifetime', 'annual', 'career', 'love', 'compatibility'] as const)(
+    'the %s description makes no accuracy or prediction claim and offers no hidden product',
+    (slug) => {
+      const { description } = READING_TYPE_META[slug];
+      const text = Object.values(description).join('');
+      for (const word of ['精準', '精准', '預測', '预测', '準確', '准确', '事業合作', '事业合作', '紫微', '友誼', '友谊', '健康']) {
+        expect(text).not.toContain(word);
+      }
+    },
+  );
+
+  it('no free first reading is promised (signup credits ended 2026-11-25)', () => {
+    const hits = FILES.filter((f) =>
+      literalTexts(parse(f)).some((t) => /首次分析免費|新用戶專享|註冊即贈/.test(t)),
+    ).map(rel);
+    expect(hits).toEqual([]);
+  });
+
+  it('合盤 is never sold as covering 事業 (only 感情 is enabled)', () => {
+    const hits = FILES.filter((f) => literalTexts(parse(f)).some((t) => /感情與事業的契合/.test(t))).map(rel);
     expect(hits).toEqual([]);
   });
 

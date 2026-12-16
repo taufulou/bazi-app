@@ -10,11 +10,11 @@ async function main() {
   // Seed Services (Reading Types)
   const services = [
     { slug: 'lifetime', nameZhTw: '八字終身運', nameZhCn: '八字终身运', descriptionZhTw: '全面分析您的八字命盤，深入了解一生的命運走向', descriptionZhCn: '全面分析您的八字命盘，深入了解一生的命运走向', type: ReadingType.LIFETIME, creditCost: 3, sortOrder: 1 },
-    { slug: 'annual', nameZhTw: '八字流年運勢', nameZhCn: '八字流年运势', descriptionZhTw: '預測您今年的運勢變化，掌握每月吉凶', descriptionZhCn: '预测您今年的运势变化，掌握每月吉凶', type: ReadingType.ANNUAL, creditCost: 3, sortOrder: 2 },
+    { slug: 'annual', nameZhTw: '八字流年運勢', nameZhCn: '八字流年运势', descriptionZhTw: '分析您今年的運勢變化，了解每月重點', descriptionZhCn: '分析您今年的运势变化，了解每月重点', type: ReadingType.ANNUAL, creditCost: 3, sortOrder: 2 },
     { slug: 'career', nameZhTw: '八字事業詳批', nameZhCn: '八字事业详批', descriptionZhTw: '詳細批算你的事業運，幫你找到最佳職業方向、財富格局和發展時機', descriptionZhCn: '详细批算你的事业运，帮你找到最佳职业方向、财富格局和发展时机', type: ReadingType.CAREER, creditCost: 3, sortOrder: 3 },
     { slug: 'love', nameZhTw: '八字愛情姻緣', nameZhCn: '八字爱情姻缘', descriptionZhTw: '深入分析桃花運、配偶星、姻緣宮位，掌握感情時機與婚配建議', descriptionZhCn: '深入分析桃花运、配偶星、姻缘宫位，掌握感情时机与婚配建议', type: ReadingType.LOVE, creditCost: 3, sortOrder: 4 },
     { slug: 'health', nameZhTw: '先天健康分析', nameZhCn: '先天健康分析', descriptionZhTw: '根據五行分析先天體質，提供養生保健建議', descriptionZhCn: '根据五行分析先天体质，提供养生保健建议', type: ReadingType.HEALTH, creditCost: 2, sortOrder: 5 },
-    { slug: 'compatibility', nameZhTw: '合盤比較', nameZhCn: '合盘比较', descriptionZhTw: '比較兩人八字，分析感情或事業合作的契合度', descriptionZhCn: '比较两人八字，分析感情或事业合作的契合度', type: ReadingType.COMPATIBILITY, creditCost: 3, sortOrder: 6 },
+    { slug: 'compatibility', nameZhTw: '合盤比較', nameZhCn: '合盘比较', descriptionZhTw: '比較兩人八字，分析感情的契合度', descriptionZhCn: '比较两人八字，分析感情的契合度', type: ReadingType.COMPATIBILITY, creditCost: 3, sortOrder: 6 },
     // ZWDS (紫微斗數) services
     { slug: 'zwds-lifetime', nameZhTw: '紫微終身運', nameZhCn: '紫微终身运', descriptionZhTw: '紫微斗數全面解讀，深入分析十二宮位與一生命運格局', descriptionZhCn: '紫微斗数全面解读，深入分析十二宫位与一生命运格局', type: ReadingType.ZWDS_LIFETIME, creditCost: 2, sortOrder: 7 },
     { slug: 'zwds-annual', nameZhTw: '紫微流年運', nameZhCn: '紫微流年运', descriptionZhTw: '紫微斗數流年分析，預測今年宮位四化變動與運勢起伏', descriptionZhCn: '紫微斗数流年分析，预测今年宫位四化变动与运势起伏', type: ReadingType.ZWDS_ANNUAL, creditCost: 2, sortOrder: 8 },
@@ -35,9 +35,9 @@ async function main() {
 
   // Seed Plans (Subscription Tiers)
   const plans = [
-    { slug: 'basic', nameZhTw: '基礎會員', nameZhCn: '基础会员', priceMonthly: 4.99, priceAnnual: 39.99, currency: 'USD', features: ['5 detailed readings/month', 'Full 八字終身運', 'Basic 流年運勢'], readingsPerMonth: 5, monthlyCredits: 5, sortOrder: 1 },
-    { slug: 'pro', nameZhTw: '專業會員', nameZhCn: '专业会员', priceMonthly: 9.99, priceAnnual: 79.99, currency: 'USD', features: ['15 readings/month', 'All reading types', 'PDF export', 'Priority AI'], readingsPerMonth: 15, monthlyCredits: 15, sortOrder: 2 },
-    { slug: 'master', nameZhTw: '大師會員', nameZhCn: '大师会员', priceMonthly: 19.99, priceAnnual: 159.99, currency: 'USD', features: ['50 readings/month', 'Partner compatibility', 'Advanced analysis', 'Early access features'], readingsPerMonth: 50, monthlyCredits: 50, sortOrder: 3 },
+    { slug: 'basic', nameZhTw: '基礎會員', nameZhCn: '基础会员', priceMonthly: 4.99, priceAnnual: 39.99, currency: 'USD', features: ['5 credits/month'], readingsPerMonth: 5, monthlyCredits: 5, sortOrder: 1 },
+    { slug: 'pro', nameZhTw: '專業會員', nameZhCn: '专业会员', priceMonthly: 9.99, priceAnnual: 79.99, currency: 'USD', features: ['15 credits/month'], readingsPerMonth: 15, monthlyCredits: 15, sortOrder: 2 },
+    { slug: 'master', nameZhTw: '大師會員', nameZhCn: '大师会员', priceMonthly: 19.99, priceAnnual: 159.99, currency: 'USD', features: ['50 credits/month'], readingsPerMonth: 50, monthlyCredits: 50, sortOrder: 3 },
   ];
 
   // App Store product ids (1A-core item 1). Set on CREATE only, so a re-seed

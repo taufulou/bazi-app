@@ -19,22 +19,22 @@ interface GradientSlide {
 const FALLBACK_SLIDES: GradientSlide[] = [
   {
     id: "welcome",
-    title: "AI 命理，精準解命",
-    subtitle: "結合八字與紫微斗數，為您提供專業的命理分析",
+    title: "AI 八字命理",
+    subtitle: "以八字命理結合 AI，提供命理分析參考",
     cta: { label: "開始分析", href: "#readings" },
     ornament: "命",
   },
   {
-    id: "promo-credits",
-    title: "新用戶專享體驗",
-    subtitle: "首次分析免費，立即探索您的命運密碼",
-    cta: { label: "了解更多", href: "/pricing" },
+    id: "daily-fortune",
+    title: "每日運勢",
+    subtitle: "查看今日能量指數與五個面向的提醒",
+    cta: { label: "查看今日", href: "/reading/fortune" },
     ornament: "運",
   },
   {
     id: "compatibility",
     title: "合盤分析上線",
-    subtitle: "比較兩人八字，探索感情與事業的契合度",
+    subtitle: "比較兩人八字，探索感情的契合度",
     cta: { label: "立即體驗", href: "/reading/compatibility" },
     ornament: "緣",
   },
@@ -43,7 +43,7 @@ const FALLBACK_SLIDES: GradientSlide[] = [
 // Type-safe gradient class mapping — avoids fragile dynamic styles[key] lookup
 const SLIDE_BG_CLASSES: Record<string, string | undefined> = {
   welcome: styles.slideWelcome,
-  "promo-credits": styles.slidePromo,
+  "daily-fortune": styles.slidePromo,
   compatibility: styles.slideCompat,
 };
 
