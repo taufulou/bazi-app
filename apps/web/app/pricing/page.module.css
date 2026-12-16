@@ -63,71 +63,6 @@
   margin: 0;
 }
 
-/* ==== Billing Toggle ==== */
-.billingToggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  margin-bottom: 3rem;
-}
-
-.billingLabel {
-  font-size: 0.95rem;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: color 0.2s;
-  user-select: none;
-}
-
-.billingLabelActive {
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-.toggleTrack {
-  position: relative;
-  width: 56px;
-  height: 30px;
-  background: rgba(var(--color-gold-rgb), 0.12);
-  border: 1px solid var(--border-medium);
-  border-radius: 15px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  flex-shrink: 0;
-}
-
-.toggleTrack:hover {
-  border-color: var(--color-gold);
-}
-
-.toggleThumb {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--color-red);
-  transition: transform 0.3s ease;
-  box-shadow: 0 2px 6px rgba(var(--color-red-rgb), 0.3);
-}
-
-.toggleThumbAnnual {
-  transform: translateX(26px);
-}
-
-.savingsBadge {
-  composes: caption from "../styles/type.module.css";
-  color: #2e7d32;
-  font-weight: 600;
-  background: rgba(76, 175, 80, 0.1);
-  border: 1px solid rgba(76, 175, 80, 0.2);
-  padding: 0.2rem 0.65rem;
-  border-radius: 20px;
-  white-space: nowrap;
-}
-
 /* ==== Plans Grid ==== */
 .plansGrid {
   display: grid;
@@ -254,19 +189,6 @@
   font-size: 0.9rem;
   color: var(--text-secondary);
   margin-left: 0.15rem;
-}
-
-.priceAnnualNote {
-  composes: meta from "../styles/type.module.css";
-  color: #2e7d32;
-  margin-top: 0.35rem;
-}
-
-.priceOriginal {
-  composes: meta from "../styles/type.module.css";
-  text-decoration: line-through;
-  color: var(--text-muted);
-  margin-left: 0.25rem;
 }
 
 /* Readings Count */
@@ -870,11 +792,6 @@
 
   .planCard {
     padding: 1.5rem 1.25rem;
-  }
-
-  .billingToggle {
-    flex-wrap: wrap;
-    gap: 0.75rem;
   }
 
   .comparisonTable thead th,

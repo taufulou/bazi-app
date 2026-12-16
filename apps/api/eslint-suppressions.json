@@ -231,7 +231,7 @@
   },
   "test/payments-controller.spec.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 33
+      "count": 31
     }
   },
   "test/revenuecat-service.spec.ts": {

@@ -281,18 +281,21 @@ describe('StripeService', () => {
       );
     });
 
-    it('should create an annual subscription checkout with correct pricing', async () => {
+    // The DTO refuses 'annual' first. This is the layer below it: even if a
+    // request got here, no annual price exists to charge (todo #28).
+    it.each(['monthly', 'annual'])('charges the MONTHLY price for billingCycle=%s', async (billingCycle) => {
       await service.createSubscriptionCheckout({
         clerkUserId: 'clerk_user_abc',
         planSlug: 'pro',
-        billingCycle: 'annual',
+        billingCycle: billingCycle as 'monthly',
         successUrl: 'https://example.com/success',
         cancelUrl: 'https://example.com/cancel',
       });
 
-      const createCall = mockStripeCheckoutSessions.create.mock.calls[0][0];
-      expect(createCall.line_items[0].price_data.unit_amount).toBe(7999); // $79.99 in cents
-      expect(createCall.line_items[0].price_data.recurring.interval).toBe('year');
+      const { price_data } = mockStripeCheckoutSessions.create.mock.calls[0][0].line_items[0];
+      expect(price_data.unit_amount).toBe(999); // $9.99, never $79.99
+      expect(price_data.recurring).toEqual({ interval: 'month' });
+      expect(price_data.product_data.description).toContain('月繳');
     });
 
     it('should throw NotFoundException when user not found', async () => {

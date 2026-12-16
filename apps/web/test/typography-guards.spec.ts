@@ -372,7 +372,7 @@ describe('Guard B — size must travel with leading', () => {
    * fixable, and an earlier version of this note wrongly wrote them off as
    * impossible alongside the SVG attrs.
    */
-  const BUDGET_UNLEADED = 55;
+  const BUDGET_UNLEADED = 54;
 
   const unleaded = ALL.filter((d) => !d.hasLineHeight && !d.composesRole);
 

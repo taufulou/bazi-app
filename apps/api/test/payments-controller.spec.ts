@@ -200,7 +200,7 @@ describe('PaymentsController', () => {
 
       const dto = {
         planSlug: 'pro',
-        billingCycle: 'annual' as const,
+        billingCycle: 'monthly' as const,
         promoCode: 'SAVE20',
         successUrl: 'url',
         cancelUrl: 'url',
@@ -309,25 +309,6 @@ describe('PaymentsController', () => {
         'clerk_user_abc',
         'pro',
         'monthly',
-      );
-    });
-
-    it('passes the requested billing cycle through unchanged', async () => {
-      mockStripeService.upgradeSubscription.mockResolvedValue({
-        success: true,
-        newTier: 'MASTER',
-        effectiveTier: 'MASTER',
-      });
-
-      await controller.upgradeSubscription(AUTH_PAYLOAD as any, {
-        planSlug: 'master',
-        billingCycle: 'annual',
-      } as any);
-
-      expect(mockStripeService.upgradeSubscription).toHaveBeenCalledWith(
-        'clerk_user_abc',
-        'master',
-        'annual',
       );
     });
 

@@ -35,7 +35,7 @@ import Stripe from 'stripe';
 interface CreateCheckoutInput {
   clerkUserId: string;
   planSlug: string;       // 'basic', 'pro', 'master'
-  billingCycle: 'monthly' | 'annual';
+  billingCycle: 'monthly'; // annual is not sold, see SELLABLE_BILLING_CYCLES
   promoCode?: string;
   successUrl: string;
   cancelUrl: string;
@@ -155,11 +155,7 @@ export class StripeService {
     const customerId = await this.getOrCreateStripeCustomer(user.id, user.clerkUserId, user.name);
 
     // Determine price
-    const unitAmount = input.billingCycle === 'annual'
-      ? Math.round(Number(plan.priceAnnual) * 100)
-      : Math.round(Number(plan.priceMonthly) * 100);
-
-    const interval = input.billingCycle === 'annual' ? 'year' : 'month';
+    const unitAmount = Math.round(Number(plan.priceMonthly) * 100);
 
     // Build session params
     const sessionParams: Stripe.Checkout.SessionCreateParams = {
@@ -171,10 +167,10 @@ export class StripeService {
             currency: plan.currency.toLowerCase(),
             product_data: {
               name: plan.nameZhTw,
-              description: `${plan.nameZhTw} — ${input.billingCycle === 'annual' ? '年繳' : '月繳'}`,
+              description: `${plan.nameZhTw} — 月繳`,
             },
             unit_amount: unitAmount,
-            recurring: { interval },
+            recurring: { interval: 'month' },
           },
           quantity: 1,
         },
@@ -477,7 +473,7 @@ export class StripeService {
   async upgradeSubscription(
     clerkUserId: string,
     planSlug: string,
-    billingCycle: 'monthly' | 'annual',
+    billingCycle: 'monthly',
   ): Promise<{ success: boolean; newTier: string; effectiveTier: string }> {
     this.logger.log(`[upgrade] Starting upgrade for user=${clerkUserId} plan=${planSlug} cycle=${billingCycle}`);
 
@@ -491,7 +487,7 @@ export class StripeService {
     if (!plan) {
       throw new NotFoundException(`Plan "${planSlug}" not found or inactive`);
     }
-    this.logger.log(`[upgrade] Found plan: ${plan.slug}, priceMonthly=${plan.priceMonthly}, priceAnnual=${plan.priceAnnual}, currency=${plan.currency}`);
+    this.logger.log(`[upgrade] Found plan: ${plan.slug}, priceMonthly=${plan.priceMonthly}, currency=${plan.currency}`);
 
     // Find active subscription
     const subscription = await this.prisma.subscription.findFirst({
@@ -505,11 +501,8 @@ export class StripeService {
     this.logger.log(`[upgrade] Found subscription: ${subscription.stripeSubscriptionId}, status=${subscription.status}`);
 
     // Calculate new price
-    const unitAmount = billingCycle === 'annual'
-      ? Math.round(Number(plan.priceAnnual) * 100)
-      : Math.round(Number(plan.priceMonthly) * 100);
-    const interval = billingCycle === 'annual' ? 'year' : 'month';
-    this.logger.log(`[upgrade] unitAmount=${unitAmount}, interval=${interval}`);
+    const unitAmount = Math.round(Number(plan.priceMonthly) * 100);
+    this.logger.log(`[upgrade] unitAmount=${unitAmount}`);
 
     // Retrieve the Stripe subscription to get current item
     const stripeSub = await this.stripe.subscriptions.retrieve(subscription.stripeSubscriptionId);
@@ -535,6 +528,18 @@ export class StripeService {
     const newTier = this.planSlugToTier(planSlug);
     await this.assertStripeEntitled(stripeSub, subscription.id, user.id, newTier);
 
+    // An annual subscription sold before annual was withdrawn cannot be moved to
+    // monthly here. An interval change makes Stripe invoice at once as
+    // `subscription_update`, which `handleInvoicePaid` refuses to grant credits
+    // for, so the member would be charged and get nothing. Refused before the
+    // mutation, for the same reason as the gate above.
+    if (currentItem.price.recurring?.interval === 'year') {
+      throw new ConflictException({
+        code: 'ANNUAL_PLAN_CHANGE_UNSUPPORTED',
+        message: `年繳會員目前無法在網站變更方案，請來信 ${CONTACT_EMAIL}，我們會協助您處理`,
+      });
+    }
+
     // Create (or reuse) a Stripe product for the target plan, then update subscription.
     // Checkout creates ad-hoc products via product_data, but subscription.update only
     // accepts a product ID string. We create a product per plan on-demand.
@@ -554,7 +559,7 @@ export class StripeService {
           this.logger.log(`[upgrade] Product ${currentProduct} is inactive, creating new product...`);
           const newProduct = await this.stripe.products.create({
             name: plan.nameZhTw,
-            description: `${plan.nameZhTw} — ${billingCycle === 'annual' ? '年繳' : '月繳'}`,
+            description: `${plan.nameZhTw} — 月繳`,
           });
           productId = newProduct.id;
           this.logger.log(`[upgrade] Created new product ${productId}`);
@@ -563,7 +568,7 @@ export class StripeService {
         // Product doesn't exist, create a new one
         const newProduct = await this.stripe.products.create({
           name: plan.nameZhTw,
-          description: `${plan.nameZhTw} — ${billingCycle === 'annual' ? '年繳' : '月繳'}`,
+          description: `${plan.nameZhTw} — 月繳`,
         });
         productId = newProduct.id;
         this.logger.log(`[upgrade] Created new product ${productId} (previous not found)`);
@@ -577,7 +582,7 @@ export class StripeService {
               currency: plan.currency.toLowerCase(),
               product: productId,
               unit_amount: unitAmount,
-              recurring: { interval: interval as 'month' | 'year' },
+              recurring: { interval: 'month' },
             },
           },
         ],

@@ -3,7 +3,6 @@
  * Tests that key pages render correctly on different screen sizes.
  * Verifies bright theme, layout adapts, and no content overflow.
  *
- * NOTE: Use role="switch" for billing toggle (avoids "年繳" text ambiguity).
  * Use [class*="headerTitle"] for reading page titles (avoids duplicate match).
  */
 import { test, expect } from '@playwright/test';
@@ -62,10 +61,7 @@ test.describe('Responsive - Tablet (768x1024)', () => {
     await expect(page.getByRole('heading', { name: 'Basic' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Pro' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Master' })).toBeVisible();
-
-    // Toggle should work (use role="switch" to avoid text ambiguity)
-    await page.getByRole('switch').click();
-    await expect(page.locator('[class*="priceAmount"]').first()).toContainText('3.33');
+    await expect(page.locator('[class*="priceAmount"]').first()).toContainText('4.99');
   });
 
   test('reading form fits tablet width', async ({ page }) => {
@@ -92,10 +88,6 @@ test.describe('Responsive - Mobile (390x844)', () => {
     // All content should be visible (may need scrolling)
     await expect(page.getByText('選擇您的方案')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Basic' })).toBeVisible();
-
-    // Billing toggle should work (use role="switch")
-    await page.getByRole('switch').click();
-    await expect(page.getByText(/最高省 33%/)).toBeVisible();
   });
 
     // Lockdown: asserts page content on a route that now redirects to sign-in.

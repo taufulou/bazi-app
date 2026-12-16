@@ -195,7 +195,7 @@ test.describe('Subscription Checkout — Session Creation', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           planSlug: 'basic',
-          billingCycle: 'annual',
+          billingCycle: 'monthly',
           successUrl: '/dashboard?subscription=success',
           cancelUrl: '/pricing?cancelled=true',
         }),
@@ -226,7 +226,7 @@ test.describe('Subscription Checkout — Session Creation', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           planSlug: 'pro',
-          billingCycle: 'annual',
+          billingCycle: 'monthly',
           promoCode: 'SAVE20',
           successUrl: '/dashboard',
           cancelUrl: '/pricing',

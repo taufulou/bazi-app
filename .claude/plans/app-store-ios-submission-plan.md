@@ -48,7 +48,7 @@ Evidence labels used throughout:
 | O5 | Mobile analytics (PostHog) in v1 | Off: leave the key unset. | Removes one scrubber and one privacy-label line; costs usage data for v1. |
 | O6 | API hostname baked into the app | Add `api.tianmingapp.com` before the first build. | Otherwise every shipped binary depends on a `*.up.railway.app` name. |
 | O7 | 簡體 listing (D10) | Kept. | Doubles listing text, screenshots and product names while mainland China is excluded. |
-| O8 | Annual plans on the **website** | Hide them, and refuse month↔year switches in `/payments/upgrade`, before Stripe goes live (§8). | The web sells annual today with the F5 defect. Only test-mode customers are affected so far. |
+| O8 | ✅ Annual plans on the **website** — removed 2026-12-16 (owner) | Pricing page is monthly only; checkout and `/payments/upgrade` refuse annual and the service has no annual price; an existing annual subscription cannot be switched (409 `ANNUAL_PLAN_CHANGE_UNSUPPORTED`). Prices stay in the `plans` table for §6. | The web sold annual with the F5 defect. Only test-mode customers could have been affected. |
 
 ---
 
@@ -543,8 +543,8 @@ Day 1 ─ Phase 0 (agreements; App ID, app record, Clerk Apple, sandbox tester)
 - **Stripe is in test mode on the live site** (launch todo #4). Until it is
   live or web purchasing is off, anyone can buy credits on the web with a test
   card. A condition for pressing manual release.
-- **Before Stripe goes live:** hide annual plans on the web and refuse
-  month↔year switches (O8), unless §6 has shipped; back-fill the `environment`
+- **Before Stripe goes live:** ~~hide annual plans on the web and refuse
+  month↔year switches (O8)~~ ✅ done 2026-12-16; back-fill the `environment`
   column so existing test-mode rows are marked.
 - **Sandbox purchases in production (F13).** App Review uses sandbox on every
   future update, so this cannot simply be switched off. The long-term rule is
