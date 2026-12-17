@@ -178,7 +178,7 @@ describe('purchases wrapper', () => {
         hasAnyPurchase({
           entitlements: { active: {} },
           activeSubscriptions: [],
-          nonSubscriptionTransactions: [{ productIdentifier: 'com.tianming.app.credits.5' }],
+          nonSubscriptionTransactions: [{ productIdentifier: 'com.tianming.app.credits.3' }],
         } as never),
       ).toBe(true);
     });

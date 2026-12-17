@@ -62,7 +62,7 @@ test.describe('Pricing Page', () => {
   });
 
   test('shows reading counts for each plan', async ({ page }) => {
-    await expect(page.getByText('每月 5 點')).toBeVisible();
+    await expect(page.getByText('每月 6 點')).toBeVisible();
     await expect(page.getByText('每月 15 點')).toBeVisible();
     await expect(page.getByText('每月 50 點')).toBeVisible();
   });

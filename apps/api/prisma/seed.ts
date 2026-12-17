@@ -35,7 +35,7 @@ async function main() {
 
   // Seed Plans (Subscription Tiers)
   const plans = [
-    { slug: 'basic', nameZhTw: '基礎會員', nameZhCn: '基础会员', priceMonthly: 4.99, priceAnnual: 39.99, currency: 'USD', features: ['5 credits/month'], readingsPerMonth: 5, monthlyCredits: 5, sortOrder: 1 },
+    { slug: 'basic', nameZhTw: '基礎會員', nameZhCn: '基础会员', priceMonthly: 4.99, priceAnnual: 39.99, currency: 'USD', features: ['6 credits/month'], readingsPerMonth: 6, monthlyCredits: 6, sortOrder: 1 },
     { slug: 'pro', nameZhTw: '專業會員', nameZhCn: '专业会员', priceMonthly: 9.99, priceAnnual: 79.99, currency: 'USD', features: ['15 credits/month'], readingsPerMonth: 15, monthlyCredits: 15, sortOrder: 2 },
     { slug: 'master', nameZhTw: '大師會員', nameZhCn: '大师会员', priceMonthly: 19.99, priceAnnual: 159.99, currency: 'USD', features: ['50 credits/month'], readingsPerMonth: 50, monthlyCredits: 50, sortOrder: 3 },
   ];
@@ -228,15 +228,16 @@ async function main() {
 
   // Seed Credit Packages (bulk purchase — Stream 5)
   const creditPackages = [
-    { slug: 'starter-5', nameZhTw: '入門包 5 點', nameZhCn: '入门包 5 点', creditAmount: 5, priceUsd: 4.99, sortOrder: 1 },
+    { slug: 'starter-3', nameZhTw: '入門包 3 點', nameZhCn: '入门包 3 点', creditAmount: 3, priceUsd: 2.99, sortOrder: 1 },
     { slug: 'value-12', nameZhTw: '超值包 12 點', nameZhCn: '超值包 12 点', creditAmount: 12, priceUsd: 9.99, sortOrder: 2 },
     { slug: 'popular-30', nameZhTw: '暢銷包 30 點', nameZhCn: '畅销包 30 点', creditAmount: 30, priceUsd: 19.99, sortOrder: 3 },
     { slug: 'mega-60', nameZhTw: '豪華包 60 點', nameZhCn: '豪华包 60 点', creditAmount: 60, priceUsd: 34.99, sortOrder: 4 },
   ];
 
-  // See planAppleProductIds above — create-only, mirrored by the v1 migration.
+  // See planAppleProductIds above — create-only, mirrored by the v1 migration
+  // (and, for starter-3, `20261217000100_starter_3_pack_and_basic_6_credits`).
   const packageAppleProductIds: Record<string, string> = {
-    'starter-5': 'com.tianming.app.credits.5',
+    'starter-3': 'com.tianming.app.credits.3',
     'value-12': 'com.tianming.app.credits.12',
     'popular-30': 'com.tianming.app.credits.30',
     'mega-60': 'com.tianming.app.credits.60',

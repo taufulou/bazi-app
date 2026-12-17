@@ -45,7 +45,7 @@ const PLANS: PlanInfo[] = [
     name: PAID_TIER_NAMES.BASIC,
     description: "適合初次體驗八字命理的用戶",
     features: [...MEMBER_FEATURES, `每月 ${CHAT_FREE_QUOTA_BY_TIER.BASIC} 則 AI 命理師對話`],
-    readingsLabel: "每月 5 點",
+    readingsLabel: "每月 6 點",
     isRecommended: false,
   },
   {
@@ -69,7 +69,7 @@ const PLANS: PlanInfo[] = [
 // Comparison table rows: [featureLabel, free, basic, pro, master]
 type ComparisonValue = string | boolean;
 const COMPARISON_ROWS: [string, ComparisonValue, ComparisonValue, ComparisonValue, ComparisonValue][] = [
-  ["每月點數", false, "5 點", "15 點", "50 點"],
+  ["每月點數", false, "6 點", "15 點", "50 點"],
   ["四柱排盤", true, true, true, true],
   ["日運、月運、年運", "當期", "更多日期", "更多日期", "更多日期"],
   ["命盤術語個人化解說", false, true, true, true],

@@ -407,7 +407,7 @@ export const DEFAULT_PLANS = {
   basic: {
     priceMonthly: 4.99,
     priceAnnual: 39.99,
-    readingsPerMonth: 5,
+    readingsPerMonth: 6,
   },
   pro: {
     priceMonthly: 9.99,

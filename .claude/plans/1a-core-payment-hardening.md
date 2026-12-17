@@ -34,6 +34,8 @@ resolves to nothing.
   ```
   Same shape for `pro`/`master` (`.monthly`) and `credit_packages`
   `starter-5`/`value-12`/`popular-30`/`mega-60` → `com.tianming.app.credits.5/12/30/60`.
+  *(Superseded for the smallest pack on 2026-12-17: `starter-3` →
+  `com.tianming.app.credits.3`, migration `20261217000100`.)*
   Precedent for data UPDATEs in a migration: `20260420233110_grant_master_monthly_credits`.
 - `prisma/seed.ts`: the ids go in the upserts' **`create` branch only**
   (`seed.ts:44`, `:225`), so a re-seed never overwrites an operator's value.

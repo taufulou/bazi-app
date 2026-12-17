@@ -2114,7 +2114,7 @@ export class BaziService {
     // 3 credits; here a subscriber was handed it free.
     //
     // A subscription is a bounded credit allowance (`Plan.monthlyCredits`
-    // 5/15/50), not all-access — comparisons are charged with no tier branch.
+    // 6/15/50), not all-access — comparisons are charged with no tier branch.
     const isPaid = comparison.paidAt !== null;
 
     if (isPaid) {
