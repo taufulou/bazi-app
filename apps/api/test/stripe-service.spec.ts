@@ -992,6 +992,17 @@ describe('StripeService', () => {
       expect(mockPrisma.user.update).not.toHaveBeenCalled();
     });
 
+    // Migration 20261217000100 replaced starter-5 by switching it off, relying on
+    // this: a checkout opened before the switch still grants what was paid for.
+    it('a pack switched off mid-checkout still grants the amount that was bought', async () => {
+      mockPrisma.creditPackage.findUnique.mockResolvedValue({ ...PKG, creditAmount: 3, isActive: false });
+      await service.handleCheckoutCompleted(packageSession());
+      expect(mockTxUser.update).toHaveBeenCalledWith({
+        where: { id: 'user-123' },
+        data: { credits: { increment: 12 } },
+      });
+    });
+
     it('survives a redelivered pack purchase (P2002) without granting twice', async () => {
       mockPrisma.$transaction.mockRejectedValueOnce({ code: 'P2002' });
 

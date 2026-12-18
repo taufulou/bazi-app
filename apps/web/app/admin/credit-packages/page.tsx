@@ -257,7 +257,7 @@ function PackageForm({
           className={styles.input}
           value={data.slug}
           onChange={(e) => onChange({ ...data, slug: e.target.value })}
-          placeholder="e.g., starter-5"
+          placeholder="e.g., starter-3"
           disabled={isEdit}
         />
       </div>

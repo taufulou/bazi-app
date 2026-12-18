@@ -31,7 +31,7 @@
 - `InsufficientCreditsModal.tsx` -- paywall with buy credits / watch ad / subscribe CTAs
 
 ### Seed Data
-4 credit packages (starter-5/$4.99, value-12/$9.99, popular-30/$19.99, mega-60/$34.99)
+4 credit packages (starter-3/$2.99, value-12/$9.99, popular-30/$19.99, mega-60/$34.99)
 
 ### Not Yet Implemented (deferred to mobile phase)
 - Apple IAP + Google Play billing

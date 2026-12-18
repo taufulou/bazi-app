@@ -22,7 +22,7 @@ describe('account display', () => {
 
 describe('store rows', () => {
   it('credits per month for the mapped App Store products, nothing for others', () => {
-    expect(monthlyCreditsFor('com.tianming.app.basic.monthly')).toBe(5);
+    expect(monthlyCreditsFor('com.tianming.app.basic.monthly')).toBe(6);
     expect(monthlyCreditsFor('com.tianming.app.pro.monthly')).toBe(15);
     expect(monthlyCreditsFor('com.tianming.app.master.monthly')).toBe(50);
     expect(monthlyCreditsFor('tianming_pro_monthly:android')).toBeNull();

@@ -87,7 +87,7 @@ async function waitForStatus() {
 jest.mock('@repo/shared', () => ({
   CHAT_FREE_QUOTA_BY_TIER: { FREE: 0, BASIC: 15, PRO: 30, MASTER: 60 },
   DEFAULT_PLANS: {
-    basic: { priceMonthly: 4.99, priceAnnual: 39.99, readingsPerMonth: 5 },
+    basic: { priceMonthly: 4.99, priceAnnual: 39.99, readingsPerMonth: 6 },
     pro: { priceMonthly: 9.99, priceAnnual: 79.99, readingsPerMonth: 15 },
     master: { priceMonthly: 19.99, priceAnnual: 159.99, readingsPerMonth: 50 },
   },
@@ -176,7 +176,7 @@ describe('PricingPage', () => {
   it('sells only what the API does: credits, not readings; nothing unbuilt', () => {
     const { container } = render(<PricingPage />);
     const text = container.textContent ?? '';
-    for (const credits of ['每月 5 點', '每月 15 點', '每月 50 點']) expect(text).toContain(credits);
+    for (const credits of ['每月 6 點', '每月 15 點', '每月 50 點']) expect(text).toContain(credits);
     for (const chats of ['15 則', '30 則', '60 則']) expect(text).toContain(`每月 ${chats} AI 命理師對話`);
     expect(text).not.toMatch(/無限|次解讀|次命理解讀|解讀次數|終身）|預覽|PDF|優先|VIP|搶先|免費解讀/);
   });

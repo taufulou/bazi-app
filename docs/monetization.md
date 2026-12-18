@@ -81,7 +81,7 @@ Positioning: Below Click108 (NT$3,600/yr) at our Pro level, competitive with See
 
 ### Stream 5: Credit/Coin Packages (bulk purchase)
 - Virtual currency with bulk discount to encourage larger purchases
-- e.g., 5 credits = $4.99, 12 credits = $9.99, 30 credits = $19.99
+- e.g., 3 credits = $2.99, 12 credits = $9.99, 30 credits = $19.99
 - All prices admin-configurable from backend (no redeploy needed)
 
 ## Content Access Matrix

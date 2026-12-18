@@ -51,7 +51,7 @@ interface CreateOneTimeCheckoutInput {
 
 interface CreateCreditPackageCheckoutInput {
   clerkUserId: string;
-  packageSlug: string;    // 'starter-5', 'value-12', etc.
+  packageSlug: string;    // 'starter-3', 'value-12', etc.
   successUrl: string;
   cancelUrl: string;
 }

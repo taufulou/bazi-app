@@ -462,6 +462,14 @@ refuses an existing annual subscription (an interval change invoices at once as
 `subscription_update`, which grants nothing). Don't re-add annual before monthly
 grants for annual members exist (todo #28).
 
+**Store catalog (2026-12-17).** Packs 3/12/30/60 credits at $2.99/$9.99/$19.99/
+$34.99; memberships 6/15/50 credits a month at $4.99/$9.99/$19.99. The app and
+the pricing page hardcode the monthly credits (the app's copy ships in the
+binary), so change them together — `store-catalog-parity.spec.ts` holds them to
+the seed and the newest migration. To change a pack's size add a NEW
+`credit_packages` row and switch the old one off; editing in place short-changes
+a Stripe checkout already open. App Store product ids can never be reused.
+
 **Website billing is store-aware.** Status exposes the Stripe row separately;
 Stripe checkout refuses (409) on top of a live App Store / Play membership, and
 reactivation refuses while one is active (double billing).
