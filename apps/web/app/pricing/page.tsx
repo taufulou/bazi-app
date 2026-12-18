@@ -470,7 +470,7 @@ export default function PricingPage() {
         所有方案均按月收費，可隨時取消，取消後服務持續至到期日。
         <br />
         如有任何問題，請
-        <Link href="/contact" className={styles.bottomNoteLink}>聯絡我們</Link>
+        <Link href="/support" className={styles.bottomNoteLink}>聯絡我們</Link>
         。
       </p>
 
