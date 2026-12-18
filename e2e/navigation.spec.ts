@@ -25,7 +25,7 @@ test.describe('Navigation - Public Routes', () => {
   test.skip('pricing page → contact link exists', async ({ page }) => {
     await page.goto('/pricing');
     const contactLink = page.getByRole('link', { name: '聯絡我們' });
-    await expect(contactLink).toHaveAttribute('href', '/contact');
+    await expect(contactLink).toHaveAttribute('href', '/support');
   });
 
     // Lockdown: asserts page content on a route that now redirects to sign-in.

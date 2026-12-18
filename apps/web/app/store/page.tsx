@@ -269,7 +269,7 @@ export default function CreditStorePage() {
         點數購買後立即加入帳戶，永不過期。
         <br />
         如有任何問題，請
-        <Link href="/contact" className={styles.bottomNoteLink}>
+        <Link href="/support" className={styles.bottomNoteLink}>
           聯絡我們
         </Link>
         。

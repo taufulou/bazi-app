@@ -301,7 +301,7 @@ test.describe('Credit Store Page', () => {
     await page.goto('/store');
     const contactLink = page.getByRole('link', { name: '聯絡我們' });
     await expect(contactLink).toBeVisible();
-    await expect(contactLink).toHaveAttribute('href', '/contact');
+    await expect(contactLink).toHaveAttribute('href', '/support');
   });
 
   // ============================================================

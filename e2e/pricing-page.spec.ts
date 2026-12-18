@@ -204,7 +204,7 @@ test.describe('Pricing Page', () => {
   test('has contact link', async ({ page }) => {
     const contactLink = page.getByRole('link', { name: '聯絡我們' });
     await expect(contactLink).toBeVisible();
-    await expect(contactLink).toHaveAttribute('href', '/contact');
+    await expect(contactLink).toHaveAttribute('href', '/support');
   });
 });
 
