@@ -81,6 +81,14 @@ export default function ResetPasswordScreen() {
         enterApp(router);
         return;
       }
+      const status: string | null = res.status;
+      if (status === 'needs_second_factor' || status === 'needs_client_trust') {
+        // The new password is saved; Clerk only wants a code for this new device.
+        // The sign-in screen has that step.
+        Alert.alert(zh('密碼已更新'), zh('請使用新密碼登入。'));
+        router.replace('/sign-in');
+        return;
+      }
       Alert.alert(zh('無法完成重設'), `${zh('請聯絡客服：')}${SUPPORT_EMAIL}`);
     } catch (err) {
       showError(err, '驗證碼或新密碼不正確，請重試');
