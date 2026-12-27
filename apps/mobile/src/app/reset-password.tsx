@@ -17,10 +17,11 @@ import { SUPPORT_EMAIL } from '../lib/links';
 import { useZh } from '../lib/language';
 import { colors, fontSize, fonts, radius, spacing, text as T } from '../theme';
 import { enterApp } from '../lib/enter-app';
+import { clerkMessage } from '../lib/user-message';
 
 const STRATEGY = 'reset_password_email_code' as const;
 
-type ClerkErr = { errors?: Array<{ code?: string; message?: string; longMessage?: string }> };
+type ClerkErr = { errors?: Array<{ code?: string }> };
 
 /**
  * 忘記密碼 — a native reset with Clerk's email-code flow (1C item 4, F11).
@@ -48,7 +49,7 @@ export default function ResetPasswordScreen() {
         Alert.alert(zh('無法重設密碼'), zh('此帳號使用 Apple／Google 登入，請直接使用該方式登入。'));
         return;
       }
-      Alert.alert(zh('重設失敗'), e?.longMessage || e?.message || zh(fallback));
+      Alert.alert(zh('重設失敗'), zh(clerkMessage(err, fallback)));
     },
     [zh],
   );
@@ -78,6 +79,14 @@ export default function ResetPasswordScreen() {
       if (res.status === 'complete' && res.createdSessionId) {
         await setActive({ session: res.createdSessionId });
         enterApp(router);
+        return;
+      }
+      const status: string | null = res.status;
+      if (status === 'needs_second_factor' || status === 'needs_client_trust') {
+        // The new password is saved; Clerk only wants a code for this new device.
+        // The sign-in screen has that step.
+        Alert.alert(zh('密碼已更新'), zh('請使用新密碼登入。'));
+        router.replace('/sign-in');
         return;
       }
       Alert.alert(zh('無法完成重設'), `${zh('請聯絡客服：')}${SUPPORT_EMAIL}`);

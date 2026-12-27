@@ -19,6 +19,7 @@
  * | `ai.spend.threshold_80` | warning | the day's budget is 80% gone and nobody is told; the first signal becomes a hard refusal at 100%. |
  * | `ai.spend.cap_tripped` | error | the breaker is REFUSING paying customers. Fails closed, so it is safe — but silent. |
  * | `ai.spend.breaker_unavailable` | error | **fails OPEN.** Redis is unreadable, the code ALLOWS the call, and the only ceiling left is the Anthropic account limit. Spend is uncapped and nobody knows. |
+ * | `ai.call.rejected` | error | the provider refuses every call (retired model, dead key). AI is down for everyone until someone acts; in 2026-12 it stayed down four weeks. |
  *
  * ⚠️ The third is the one that matters most and is the one usually left off the
  * list. The other two mean a control fired; this one means there is no control.
@@ -31,6 +32,7 @@ export const SPEND_ALERT_EVENTS = [
   'ai.spend.threshold_80',
   'ai.spend.cap_tripped',
   'ai.spend.breaker_unavailable',
+  'ai.call.rejected',
 ] as const;
 
 export interface AlertingStatus {

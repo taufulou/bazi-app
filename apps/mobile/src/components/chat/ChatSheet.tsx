@@ -28,6 +28,7 @@ import {
 } from '@repo/shared';
 import { colors, fonts, fontSize, spacing, radius, text as T } from '../../theme';
 import { useZh } from '../../lib/language';
+import { userMessage } from '../../lib/user-message';
 import type { ChatDialogKey } from '../../lib/chat-types';
 import type { ChatReadingType, FortuneSubject } from '../../lib/chat-api';
 import { useChatSession } from './hooks/useChatSession';
@@ -254,7 +255,7 @@ export default function ChatSheet({
 
             {stream.error && !session.locked ? (
               <View style={styles.errorBanner}>
-                <Text style={styles.errorText}>{zh(stream.error.message)}</Text>
+                <Text style={styles.errorText}>{zh(userMessage(stream.error, 'AI 暫時無法回答，請稍後再試。'))}</Text>
               </View>
             ) : null}
 

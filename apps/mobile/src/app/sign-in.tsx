@@ -20,6 +20,7 @@ import { AppleSignInButton } from '../components/AppleSignInButton';
 import { AuthLegalLinks } from '../components/AuthLegalLinks';
 import { SUPPORT_EMAIL } from '../lib/links';
 import { enterApp } from '../lib/enter-app';
+import { clerkMessage } from '../lib/user-message';
 
 export default function SignInScreen() {
   const { signIn, setActive, isLoaded } = useSignIn();
@@ -28,6 +29,9 @@ export default function SignInScreen() {
   const [emailAddress, setEmailAddress] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  // Set once Clerk asks for an emailed code; holds where that code goes.
+  const [codeEmailId, setCodeEmailId] = useState<string | null>(null);
+  const [code, setCode] = useState('');
 
   const onSignIn = useCallback(async () => {
     if (!isLoaded) return;
@@ -42,8 +46,21 @@ export default function SignInScreen() {
       if (result.status === 'complete') {
         await setActive({ session: result.createdSessionId });
         enterApp(router);
+        return;
+      }
+      // Clerk's Device Trust is ON for the live instance: a correct password on a
+      // phone it has not seen before still needs a code from the user's email.
+      // Newer Clerk settings call the status `needs_client_trust`, which this
+      // SDK's types do not know.
+      const status: string | null = result.status;
+      const emailFactor = result.supportedSecondFactors?.find((f) => f.strategy === 'email_code');
+      if ((status === 'needs_second_factor' || status === 'needs_client_trust') && emailFactor) {
+        const { emailAddressId } = emailFactor as { emailAddressId: string };
+        await signIn.prepareSecondFactor({ strategy: 'email_code', emailAddressId });
+        setCode('');
+        setCodeEmailId(emailAddressId);
       } else {
-        // Non-complete status (2FA / missing requirements) — don't dead-end silently.
+        // Anything else we have no screen for — don't dead-end silently.
         // Points at 客服, not the website: the website sells memberships (3.1.1).
         Alert.alert(
           zh('需要額外驗證'),
@@ -51,7 +68,7 @@ export default function SignInScreen() {
         );
       }
     } catch (err: unknown) {
-      const error = err as { errors?: Array<{ code?: string; message?: string; longMessage?: string }> };
+      const error = err as { errors?: Array<{ code?: string }> };
       const clerkErr = error.errors?.[0];
       // The live instance refuses breached passwords at sign-in (HIBP). Without a
       // way out this locked the user out of the app (F11).
@@ -69,14 +86,107 @@ export default function SignInScreen() {
         );
         return;
       }
-      Alert.alert(
-        zh('登入失敗'),
-        clerkErr?.longMessage || clerkErr?.message || zh('請檢查您的帳號和密碼'),
-      );
+      Alert.alert(zh('登入失敗'), zh(clerkMessage(err, '請檢查您的帳號和密碼')));
     } finally {
       setLoading(false);
     }
   }, [isLoaded, signIn, emailAddress, password, setActive, router, zh]);
+
+  const onVerifyCode = useCallback(async () => {
+    if (!isLoaded || !code.trim()) return;
+    setLoading(true);
+    try {
+      const result = await signIn.attemptSecondFactor({ strategy: 'email_code', code: code.trim() });
+      if (result.status === 'complete') {
+        await setActive({ session: result.createdSessionId });
+        enterApp(router);
+        return;
+      }
+      Alert.alert(
+        zh('需要額外驗證'),
+        `${zh('此帳號需要額外的登入步驟，請聯絡客服：')}${SUPPORT_EMAIL}`,
+      );
+    } catch (err) {
+      Alert.alert(zh('驗證失敗'), zh(clerkMessage(err, '驗證碼不正確，請重試')));
+    } finally {
+      setLoading(false);
+    }
+  }, [isLoaded, signIn, code, setActive, router, zh]);
+
+  const onResendCode = useCallback(async () => {
+    if (!isLoaded || !codeEmailId) return;
+    setLoading(true);
+    try {
+      await signIn.prepareSecondFactor({ strategy: 'email_code', emailAddressId: codeEmailId });
+      Alert.alert(zh('驗證碼已重新寄出'), zh('請查看您的電子郵件。'));
+    } catch (err) {
+      Alert.alert(zh('寄送失敗'), zh(clerkMessage(err, '請稍後再試')));
+    } finally {
+      setLoading(false);
+    }
+  }, [isLoaded, signIn, codeEmailId, zh]);
+
+  if (codeEmailId) {
+    return (
+      <KeyboardAvoidingView
+        style={styles.container}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+          <View style={styles.header}>
+            <Text style={styles.title}>{zh('確認是您本人')}</Text>
+            <Text style={styles.subtitle}>
+              {zh('這是您第一次在這台裝置登入，驗證碼已寄送到')} {emailAddress}
+            </Text>
+          </View>
+          <View style={styles.form}>
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>{zh('驗證碼')}</Text>
+              <TextInput
+                testID="sign-in-code"
+                style={styles.input}
+                value={code}
+                onChangeText={setCode}
+                placeholder={zh('輸入驗證碼')}
+                placeholderTextColor={colors.textMuted}
+                keyboardType="number-pad"
+                textContentType="oneTimeCode"
+                autoComplete="one-time-code"
+              />
+            </View>
+            <TouchableOpacity
+              style={[styles.button, loading && styles.buttonDisabled]}
+              accessibilityRole="button"
+              onPress={onVerifyCode}
+              disabled={loading}
+            >
+              {loading ? (
+                <ActivityIndicator color={colors.textOnRed} />
+              ) : (
+                <Text style={styles.buttonText}>{zh('驗證')}</Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.linkButton}
+              accessibilityRole="button"
+              onPress={onResendCode}
+              disabled={loading}
+            >
+              <Text style={styles.linkHighlight}>{zh('重新寄送驗證碼')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.linkButton}
+              accessibilityRole="button"
+              onPress={() => setCodeEmailId(null)}
+              disabled={loading}
+            >
+              <Text style={styles.linkText}>{zh('返回登入')}</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    );
+  }
 
   return (
     <KeyboardAvoidingView

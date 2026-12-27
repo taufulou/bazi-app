@@ -6,6 +6,7 @@ import { useRouter } from 'expo-router';
 import { signInWithApple, type ClerkSignInLike, type ClerkSignUpLike } from '../lib/apple-sign-in';
 import { SUPPORT_EMAIL } from '../lib/links';
 import { useZh } from '../lib/language';
+import { clerkMessage } from '../lib/user-message';
 import { radius } from '../theme';
 import { enterApp } from '../lib/enter-app';
 
@@ -46,7 +47,7 @@ export function AppleSignInButton({ mode }: { mode: 'sign-in' | 'sign-up' }) {
           );
           return;
         case 'error':
-          Alert.alert(zh('Apple 登入失敗'), result.message || zh('請稍後再試'));
+          Alert.alert(zh('Apple 登入失敗'), zh(clerkMessage(result.error, '請稍後再試')));
           return;
       }
     } finally {

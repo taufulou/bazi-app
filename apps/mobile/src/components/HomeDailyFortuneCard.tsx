@@ -16,6 +16,7 @@ import { useRouter } from 'expo-router';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { colors, fonts, fontSize, spacing, radius, shadows, text as T } from '../theme';
 import { useZh } from '../lib/language';
+import { useOnReturn } from '../lib/use-on-return';
 import {
   fetchDailyFortune,
   resolveBaziToday,
@@ -63,6 +64,11 @@ export default function HomeDailyFortuneCard() {
   const router = useRouter();
   const zh = useZh();
   const [state, setState] = useState<State>({ kind: 'loading' });
+  // Back from adding the first birth profile: replace the setup prompt.
+  const [attempt, setAttempt] = useState(0);
+  useOnReturn(() => {
+    if (state.kind === 'no_profile') setAttempt((n) => n + 1);
+  });
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -90,7 +96,7 @@ export default function HomeDailyFortuneCard() {
     };
     // getToken is a fresh ref each render (Clerk) — omit to avoid a fetch loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoaded, isSignedIn]);
+  }, [isLoaded, isSignedIn, attempt]);
 
   if (!isLoaded || !isSignedIn) return null;
   if (state.kind === 'error') return null; // silent failure — render nothing

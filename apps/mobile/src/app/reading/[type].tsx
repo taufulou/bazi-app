@@ -28,8 +28,9 @@ import InlineAskCard from '../../components/chat/InlineAskCard';
 import type { ChatReadingType } from '../../lib/chat-api';
 import { calculateBazi } from '../../lib/bazi-api';
 import type { BaziChartData } from '../../lib/bazi-types';
-import { ApiError, getUserProfile } from '../../lib/api';
+import { getUserProfile } from '../../lib/api';
 import { useAiConsent } from '../../lib/ai-consent';
+import { userMessage } from '../../lib/user-message';
 import {
   fetchBirthProfiles,
   createBirthProfile,
@@ -230,7 +231,7 @@ export default function ReadingFlowScreen() {
         setLoadedFromHistory(true);
         setStep('reading');
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : zh('無法載入這則解讀，請稍後再試'));
+        setError(zh(userMessage(e, '無法載入這則解讀，請稍後再試')));
       } finally {
         setLoading(false);
       }
@@ -263,7 +264,7 @@ export default function ReadingFlowScreen() {
           gender: data.gender,
         });
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : zh('排盤失敗，請稍後再試'));
+        setError(zh(userMessage(e, '排盤失敗，請稍後再試')));
         setLoading(false);
         return;
       }
@@ -322,7 +323,7 @@ export default function ReadingFlowScreen() {
         stream: true,
       });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : zh('解鎖失敗，請稍後再試'));
+      setError(zh(userMessage(e, '解鎖失敗，請稍後再試')));
       setIsUnlocking(false);
       return;
     }
@@ -359,7 +360,7 @@ export default function ReadingFlowScreen() {
         }
       },
       onError: (err) => {
-        setError(err.message || zh('生成過程發生問題'));
+        setError(zh(userMessage(err, '生成過程發生問題')));
         setIsStreaming(false);
       },
     });
@@ -380,7 +381,7 @@ export default function ReadingFlowScreen() {
     try {
       await regenerateBaziReading(token, readingId);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : zh('重新生成失敗，請稍後再試'));
+      setError(zh(userMessage(e, '重新生成失敗，請稍後再試')));
       setIsStreaming(false);
       return;
     }
@@ -400,7 +401,7 @@ export default function ReadingFlowScreen() {
         }
       },
       onError: (err) => {
-        setError(err.message || zh('生成過程發生問題'));
+        setError(zh(userMessage(err, '生成過程發生問題')));
         setIsStreaming(false);
       },
     });

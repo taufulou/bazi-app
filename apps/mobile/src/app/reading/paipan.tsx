@@ -9,7 +9,8 @@ import BirthDataForm from '../../components/BirthDataForm';
 import BaziChart from '../../components/BaziChart';
 import { calculateBazi } from '../../lib/bazi-api';
 import type { BaziChartData } from '../../lib/bazi-types';
-import { ApiError, getUserProfile } from '../../lib/api';
+import { getUserProfile } from '../../lib/api';
+import { userMessage } from '../../lib/user-message';
 import {
   fetchBirthProfiles,
   createBirthProfile,
@@ -76,7 +77,7 @@ export default function PaipanScreen() {
         setChartMeta({ name: data.name, birthDate: data.birthDate });
         setChart(result);
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : zh('排盤失敗，請稍後再試'));
+        setError(zh(userMessage(e, '排盤失敗，請稍後再試')));
         setLoading(false);
         return;
       }

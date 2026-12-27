@@ -11,6 +11,7 @@ import { useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { colors, fonts, fontSize, spacing, radius, text as T } from '../theme';
 import { useZh } from '../lib/language';
+import { userMessage } from '../lib/user-message';
 import type { BirthProfile } from '../lib/birth-profiles-api';
 import { createBirthProfile, formValuesToPayload } from '../lib/birth-profiles-api';
 import type { BirthDataFormValues, SaveProfileIntent } from '../lib/birth-profile-types';
@@ -127,7 +128,7 @@ export default function DualBirthDataForm({
       }
       await onSubmit({ profileAId: selectedProfileAId, profileBId, comparisonType });
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : zh('發生錯誤，請重試'));
+      setSubmitError(zh(userMessage(err, '發生錯誤，請重試')));
     } finally {
       setIsSubmitting(false);
     }

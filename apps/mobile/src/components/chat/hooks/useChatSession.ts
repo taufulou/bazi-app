@@ -37,6 +37,7 @@ import {
   type CreateChatSessionResponse,
   ChatApiError,
 } from '../../../lib/chat-api';
+import { userMessage } from '../../../lib/user-message';
 
 interface UseChatSessionArgs {
   /** Phase 3 + Phase Fortune — exactly one of (readingId, comparisonId,
@@ -432,9 +433,7 @@ export function useChatSession(args: UseChatSessionArgs): UseChatSessionReturn {
       }
     } catch (err) {
       setError(
-        err instanceof ChatApiError
-          ? err.message
-          : (err as Error).message || '無法載入對話',
+        userMessage(err, '無法載入對話'),
       );
     } finally {
       setLoading(false);
@@ -472,9 +471,7 @@ export function useChatSession(args: UseChatSessionArgs): UseChatSessionReturn {
       void refreshSessionList();
     } catch (err) {
       setError(
-        err instanceof ChatApiError
-          ? err.message
-          : (err as Error).message || '無法開啟新對話',
+        userMessage(err, '無法開啟新對話'),
       );
     } finally {
       setLoading(false);
@@ -535,7 +532,7 @@ export function useChatSession(args: UseChatSessionArgs): UseChatSessionReturn {
           await resumeOpenSession(target, token);
         }
       } catch (err) {
-        setError((err as Error).message || '切換對話失敗');
+        setError(userMessage(err, '切換對話失敗'));
       } finally {
         setLoading(false);
       }
@@ -577,7 +574,7 @@ export function useChatSession(args: UseChatSessionArgs): UseChatSessionReturn {
       setMessages((prev) => [...[...more.messages].reverse(), ...prev]);
       setHasMoreHistory(more.nextCursor !== null);
     } catch (err) {
-      setError((err as Error).message || '載入更多失敗');
+      setError(userMessage(err, '載入更多失敗'));
     } finally {
       setLoadMoreLoading(false);
     }

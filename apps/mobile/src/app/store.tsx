@@ -31,6 +31,7 @@ import { colors, spacing, fontSize, radius, shadows, text as T } from '../theme'
 import { useZh } from '../lib/language';
 import { getUserProfile, getWebMembership, type SubscriptionTier, type WebMembership } from '../lib/api';
 import { PRIVACY_URL, TERMS_URL } from '../lib/links';
+import { userMessage } from '../lib/user-message';
 import { TIER_LABELS } from '../components/home/CreditBadge';
 import { monthlyCreditsFor, periodLabel, periodSuffix } from '../lib/store-products';
 import {
@@ -157,7 +158,7 @@ export default function StoreScreen() {
         const res = await purchasePackage(pkg);
         if (res.userCancelled) return;
         if (!res.success) {
-          Alert.alert(zh('購買未完成'), res.error ?? zh('請稍後再試'));
+          Alert.alert(zh('購買未完成'), zh(userMessage(res.error, '請稍後再試')));
           return;
         }
         // Purchased — entitlements are granted server-side via the RC webhook.
