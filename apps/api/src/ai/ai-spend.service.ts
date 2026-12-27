@@ -572,6 +572,22 @@ export class AiSpendService {
           errorKind: args.errorKind ?? null,
         }),
       );
+      // These statuses mean the provider will refuse EVERY call like this one: a
+      // retired model, a dead key, or a parameter the model rejects. Retrying
+      // cannot fix it, and in 2026-12 exactly that ran for four weeks with nobody
+      // told. Here, not in `recordFailure`, because reading streams report their
+      // failures through `record()`.
+      if (/^client_(400|401|403|404)$/.test(args.errorKind ?? '')) {
+        Sentry.captureMessage('ai.call.rejected', {
+          level: 'error',
+          extra: {
+            provider: String(args.provider),
+            model: args.model,
+            errorKind: args.errorKind,
+            context: args.context,
+          },
+        });
+      }
     } catch (err) {
       // ⚠️ The fallback needs its own guard. `record()` promises it never
       // throws, and eleven callers invoke it as a bare `void` with no

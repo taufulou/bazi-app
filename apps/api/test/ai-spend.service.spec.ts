@@ -383,3 +383,27 @@ describe('S2 — limit configuration', () => {
     expect(service.dailyLimitUsd).toBe(12.5);
   });
 });
+
+describe('ai.call.rejected — a provider refusal that will not fix itself', () => {
+  const failed = { provider: 'CLAUDE', model: 'retired', context: 'x', error: Object.assign(new Error('no'), { status: 404 }) };
+
+  it('alerts from both failure paths: recordFailure, and record() on a reading stream', async () => {
+    const { service } = makeService();
+    service.recordFailure(failed);
+    await service.record({
+      provider: 'CLAUDE', model: 'retired', usage: { inputTokens: 0, outputTokens: 0 },
+      outcome: 'error', errorKind: 'client_404',
+    });
+    const alerts = (Sentry.captureMessage as jest.Mock).mock.calls.filter((c) => c[0] === 'ai.call.rejected');
+    expect(alerts).toHaveLength(2);
+    expect(alerts[0][1].extra).toMatchObject({ model: 'retired', errorKind: 'client_404' });
+  });
+
+  it('stays quiet for failures that pass by themselves', () => {
+    const { service } = makeService();
+    for (const status of [429, 500, 529]) {
+      service.recordFailure({ ...failed, error: Object.assign(new Error('x'), { status }) });
+    }
+    expect(Sentry.captureMessage).not.toHaveBeenCalled();
+  });
+});

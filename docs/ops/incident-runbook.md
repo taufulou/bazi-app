@@ -72,6 +72,19 @@ is genuinely uncapped.
 
 ---
 
+## `ai.call.rejected` — the provider refuses our requests (400/401/403/404)
+
+Every AI feature using that model is down, and it will not recover by itself. The
+event carries `model`, `errorKind` (e.g. `client_404`) and `context`.
+
+- **404** — the model was retired. Check
+  https://platform.claude.com/docs/en/about-claude/model-deprecations. Fastest fix:
+  set `CLAUDE_MODEL` on the Railway API service to a current model and redeploy.
+  Then change `apps/api/src/ai/claude-model.ts` and remove the variable.
+- **401 / 403** — `ANTHROPIC_API_KEY` is wrong, revoked, or lacks access.
+- **400** — the model rejects a field we send, or the account has no credit left.
+  The API log line has the provider's text.
+
 ## `ai.spend.threshold_80` — 80% of the day's budget
 
 **Severity: warning. This is the alert that gives you time.**
