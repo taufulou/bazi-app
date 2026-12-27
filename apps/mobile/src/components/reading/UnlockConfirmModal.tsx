@@ -8,6 +8,7 @@ import { View, Text, Pressable, Modal, ScrollView, StyleSheet, ActivityIndicator
 import { X, TriangleAlert } from 'lucide-react-native';
 import { colors, fonts, fontSize, spacing, radius, text as T } from '../../theme';
 import { useZh } from '../../lib/language';
+import { useSidePadding } from '../../lib/side-insets';
 
 interface Props {
   visible: boolean;
@@ -38,11 +39,12 @@ export default function UnlockConfirmModal({
   onBuyCredits,
 }: Props) {
   const zh = useZh();
+  const side = useSidePadding(spacing.xl);
   const insufficient = credits !== null && credits < creditCost;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, side]}>
         <View style={styles.sheet}>
           <View style={styles.header}>
             <Text style={styles.title}>{zh('解鎖完整報告')}</Text>

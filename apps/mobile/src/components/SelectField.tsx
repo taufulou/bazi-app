@@ -11,6 +11,7 @@ import {
 import { ChevronDown, Check, X } from 'lucide-react-native';
 import { colors, radius, spacing, fontSize } from '../theme';
 import { useZh } from '../lib/language';
+import { useSidePadding } from '../lib/side-insets';
 
 export interface SelectOption {
   label: string;
@@ -67,6 +68,7 @@ export function SelectField({
   openAt,
 }: SelectFieldProps) {
   const zh = useZh();
+  const side = useSidePadding();
   const [open, setOpen] = useState(false);
 
   const flat = sections ? sections.flatMap((s) => s.data) : options ?? [];
@@ -111,7 +113,7 @@ export function SelectField({
 
       <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, side]}>
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>{zh(title ?? placeholder ?? '請選擇')}</Text>
             <Pressable onPress={() => setOpen(false)} accessibilityRole="button" hitSlop={8}>

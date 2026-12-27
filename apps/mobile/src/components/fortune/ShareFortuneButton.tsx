@@ -12,6 +12,7 @@ import * as Sharing from 'expo-sharing';
 import { Share2, X } from 'lucide-react-native';
 import { colors, fonts, fontSize, spacing, radius } from '../../theme';
 import { useZh } from '../../lib/language';
+import { useSidePadding } from '../../lib/side-insets';
 
 interface Props {
   /** Renders the capture-target card with the given ref attached (a forwardRef
@@ -23,6 +24,7 @@ interface Props {
 
 export default function ShareFortuneButton({ renderCard, label = '分享今日運勢' }: Props) {
   const zh = useZh();
+  const side = useSidePadding();
   const [open, setOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const cardRef = useRef<View>(null);
@@ -60,7 +62,7 @@ export default function ShareFortuneButton({ renderCard, label = '分享今日�
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <View style={styles.backdrop}>
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, side]}>
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>{zh(label)}</Text>
               <Pressable onPress={() => setOpen(false)} hitSlop={10} accessibilityLabel={zh('關閉')}>

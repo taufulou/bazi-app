@@ -7,6 +7,7 @@ import { Redirect, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, RefreshCw } from 'lucide-react-native';
 import { READING_TYPE_META, type ReadingType } from '@repo/shared';
 import { colors, spacing, fontSize, radius, text as T } from '../../theme';
+import { useSideInsets } from '../../lib/side-insets';
 import { useZh } from '../../lib/language';
 import BirthDataForm from '../../components/BirthDataForm';
 import BaziChart, { CHART_REVEAL_SECTIONS } from '../../components/BaziChart';
@@ -110,6 +111,7 @@ export default function ReadingFlowScreen() {
   // Unlock + streaming
   const [showUnlock, setShowUnlock] = useState(false);
   const [isUnlocking, setIsUnlocking] = useState(false);
+  const side = useSideInsets();
   const [cacheToast, setCacheToast] = useState(false);
 
   // Staged chart reveal (preview step)
@@ -457,7 +459,10 @@ export default function ReadingFlowScreen() {
             The gradient also starts with a translucent cream scrim rather than
             fully transparent: at scroll 0 the ①② step indicator sits over the
             art, and the bare image had far too little contrast behind it. */}
-        <View style={styles.heroBackdrop} pointerEvents="none">
+        <View
+          style={[styles.heroBackdrop, { left: -spacing.xl - side.left, right: -spacing.xl - side.right }]}
+          pointerEvents="none"
+        >
           <Image source={READING_BG} style={StyleSheet.absoluteFill} contentFit="cover" />
           <LinearGradient
             colors={['rgba(255,243,224,0.45)', 'rgba(255,243,224,0.82)', colors.bgPrimary]}
@@ -660,18 +665,18 @@ export default function ReadingFlowScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bgPrimary },
   // Transparent so the hero backdrop shows through at the top (cream below it).
-  container: { flex: 1, backgroundColor: 'transparent' },
+  // `visible` lets that art run under iPhone Duo's side bar, outside the page's padding.
+  container: { flex: 1, backgroundColor: 'transparent', overflow: 'visible' },
   // paddingBottom clears the chat FAB, which sits at bottom:24 and stands ~52pt
   // tall (so it occupies 24–76). The old value of 64 left the last card clipped
   // even after the button parks itself on scroll-down.
   content: { padding: spacing.xl, paddingBottom: 104 },
-  // Absolute against the SCROLL CONTENT (see the JSX comment). Negative insets
-  // cancel `content`'s padding so the art still bleeds edge-to-edge.
+  // Absolute against the SCROLL CONTENT (see the JSX comment). Its left/right are
+  // set inline: negative, cancelling `content`'s padding and any side bar, so the
+  // art still bleeds edge-to-edge.
   heroBackdrop: {
     position: 'absolute',
     top: 0,
-    left: -spacing.xl,
-    right: -spacing.xl,
     height: 260,
   },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, backgroundColor: colors.bgPrimary },

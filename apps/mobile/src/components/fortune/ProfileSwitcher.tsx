@@ -20,6 +20,7 @@ import { Users, ChevronDown, Check } from 'lucide-react-native';
 import { colors, fonts, fontSize, spacing, radius, text as T } from '../../theme';
 import { useZh } from '../../lib/language';
 import type { BirthProfile } from '../../lib/birth-profiles-api';
+import { useSidePadding } from '../../lib/side-insets';
 
 interface Props {
   profiles: BirthProfile[];
@@ -42,6 +43,7 @@ function formatBirthDateChip(iso: string): string {
 
 export default function ProfileSwitcher({ profiles, activeProfileId, onSelect, isLoading = false }: Props) {
   const zh = useZh();
+  const side = useSidePadding();
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
@@ -76,7 +78,7 @@ export default function ProfileSwitcher({ profiles, activeProfileId, onSelect, i
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={styles.sheet} onPress={() => {}}>
+          <Pressable style={[styles.sheet, side]} onPress={() => {}}>
             <Text style={styles.sheetTitle}>{zh('選擇命盤')}</Text>
             <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
               {profiles.map((p) => {

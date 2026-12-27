@@ -18,6 +18,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { Send } from 'lucide-react-native';
+import { useSidePadding } from '../../lib/side-insets';
 import { CHAT_INPUT_MAX_LENGTH } from '@repo/shared';
 import { colors, fontSize, spacing, radius } from '../../theme';
 import { useZh } from '../../lib/language';
@@ -44,6 +45,7 @@ const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     ref,
   ) {
     const zh = useZh();
+    const side = useSidePadding(spacing.lg);
     const [draft, setDraft] = useState('');
     const inputRef = useRef<TextInput>(null);
 
@@ -75,7 +77,7 @@ const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     const sendDisabled = disabled || sending || draft.trim().length === 0 || overLimit;
 
     return (
-      <View style={styles.wrap}>
+      <View style={[styles.wrap, side]}>
         <View style={styles.row}>
           <TextInput
             ref={inputRef}

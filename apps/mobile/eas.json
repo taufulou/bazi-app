@@ -25,6 +25,9 @@
     "production": {
       "environment": "production",
       "autoIncrement": true,
+      "ios": {
+        "image": "macos-tahoe-26.6-xcode-27.2"
+      },
       "android": {
         "buildType": "app-bundle"
       },
@@ -35,6 +38,10 @@
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6837683918"
+      }
+    }
   }
 }
