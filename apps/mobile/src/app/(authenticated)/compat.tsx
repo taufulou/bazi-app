@@ -106,7 +106,6 @@ export default function CompatScreen() {
   const [profiles, setProfiles] = useState<BirthProfile[]>([]);
   const [credits, setCredits] = useState(0);
 
-  const [tier, setTier] = useState<string>('FREE');
   const [loadingUser, setLoadingUser] = useState(true);
 
   const [step, setStep] = useState<Step>('input');
@@ -126,7 +125,7 @@ export default function CompatScreen() {
   // otherwise open two streams / two generate-ai calls). Reset in handleNew.
   const revealingRef = useRef(false);
 
-  // Load profiles + credits/tier on mount.
+  // Load profiles + credits on mount.
   useEffect(() => {
     (async () => {
       try {
@@ -135,7 +134,6 @@ export default function CompatScreen() {
         const [prof, user] = await Promise.all([fetchBirthProfiles(token), getUserProfile(token)]);
         setProfiles(prof);
         setCredits(user.credits);
-        setTier(user.subscriptionTier);
       } catch {
         /* a silent failure here just yields an empty form */
       } finally {
@@ -157,7 +155,6 @@ export default function CompatScreen() {
       if (!token) return;
       const user = await getUserProfile(token);
       setCredits(user.credits);
-      setTier(user.subscriptionTier);
     } catch {
       /* non-fatal */
     }
@@ -503,7 +500,6 @@ export default function CompatScreen() {
             const hourUnknownB = !!rpa?.lovePersonalityB?.hourUnknown;
             const sweetness = rpa?.postMarriageQuality?.sweetness?.score;
             const stability = rpa?.postMarriageQuality?.stability?.score;
-            const isSub = tier !== 'FREE';
 
             return (
               <>
@@ -520,9 +516,9 @@ export default function CompatScreen() {
                     to YYYY-MM-DD; the raw profile value is a full ISO timestamp and
                     rendered verbatim as 「1987-01-25T00:00:00.000Z」. */}
                 <Text style={styles.partyLabel}>{zh(headerA)}</Text>
-                <BaziChart data={chartA} name={nameA} birthDate={isoDateOnly(birthA)} gender={genderA} isSubscriber={isSub} />
+                <BaziChart data={chartA} name={nameA} birthDate={isoDateOnly(birthA)} gender={genderA} purchase={{ comparisonId: comparison.id }} />
                 <Text style={styles.partyLabel}>{zh(headerB)}</Text>
-                <BaziChart data={chartB} name={nameB} birthDate={isoDateOnly(birthB)} gender={genderB} isSubscriber={isSub} />
+                <BaziChart data={chartB} name={nameB} birthDate={isoDateOnly(birthB)} gender={genderB} purchase={{ comparisonId: comparison.id }} />
 
                 {/* Pre-reveal gate */}
                 {!revealed ? (

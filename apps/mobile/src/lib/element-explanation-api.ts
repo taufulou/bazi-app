@@ -75,7 +75,15 @@ export interface ElementExplanationData {
   interactions?: InteractionData[];
   pillarContext?: PillarContextData;
   dayPillarCombo?: DayPillarComboData;
+  /** Set by the server: true when the paid layers are included. */
+  unlocked?: boolean;
   error?: string;
+}
+
+/** The purchase a chart belongs to. Buying it unlocks that chart's explanations. */
+export interface ChartPurchase {
+  readingId?: string | null;
+  comparisonId?: string | null;
 }
 
 export type ElementType =
@@ -157,16 +165,20 @@ export async function fetchElementExplanation(
     godRoles: GodRoles;
     gender: string;
     fourPillars?: FourPillarsPayload;
+    purchase?: ChartPurchase;
+    /** Omit when signed out: the route is public and answers with the free text. */
+    token?: string | null;
   },
   cache?: Map<string, ElementExplanationData>,
 ): Promise<ElementExplanationData> {
-  const cacheKey = `${params.elementType}:${params.value}:${params.pillar}:${params.gender}`;
+  const cacheKey = `${params.elementType}:${params.value}:${params.pillar}:${params.gender}:${params.purchase?.readingId ?? params.purchase?.comparisonId ?? ''}`;
   const cached = cache?.get(cacheKey);
   if (cached) return cached;
 
   try {
     const json = await apiFetch<{ data?: Record<string, unknown> }>('/api/bazi/explain-element', {
       method: 'POST',
+      token: params.token,
       body: {
         element_type: params.elementType,
         value: params.value,
@@ -174,6 +186,8 @@ export async function fetchElementExplanation(
         god_roles: params.godRoles,
         gender: params.gender,
         four_pillars: params.fourPillars || null,
+        reading_id: params.purchase?.readingId ?? undefined,
+        comparison_id: params.purchase?.comparisonId ?? undefined,
       },
     });
     const rawData = json.data as Record<string, unknown> | undefined;
@@ -181,7 +195,8 @@ export async function fetchElementExplanation(
       return errorStub((rawData?.error as string) || 'Unknown error');
     }
     const data = rawData as unknown as ElementExplanationData;
-    cache?.set(cacheKey, data);
+    // A locked answer is not kept: the user may be about to unlock it.
+    if (data.unlocked) cache?.set(cacheKey, data);
     return data;
   } catch (e) {
     const msg = e instanceof ApiError ? `API error: ${e.status}` : String(e);

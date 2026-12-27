@@ -896,13 +896,13 @@ export default function CompatibilityPage() {
                 <div className={styles.chartPanelLabel}>
                   {((chartDataA?.gender as string) || 'male') === 'female' ? '女方' : '男方'}
                 </div>
-                <BaziChart data={chartDataA} name={nameA} birthDate={profileABirthDate} hideSections={[2, 4, 5]} isSubscriber={userTier !== "FREE"} gender={(chartDataA?.gender as string) || 'male'} />
+                <BaziChart data={chartDataA} name={nameA} birthDate={profileABirthDate} hideSections={[2, 4, 5]} purchase={{ comparisonId: compatData?.id }} gender={(chartDataA?.gender as string) || 'male'} />
               </div>
               <div className={styles.chartPanel}>
                 <div className={styles.chartPanelLabel}>
                   {((chartDataB?.gender as string) || 'female') === 'female' ? '女方' : '男方'}
                 </div>
-                <BaziChart data={chartDataB} name={nameB} birthDate={profileBBirthDate} hideSections={[2, 4, 5]} isSubscriber={userTier !== "FREE"} gender={(chartDataB?.gender as string) || 'female'} />
+                <BaziChart data={chartDataB} name={nameB} birthDate={profileBBirthDate} hideSections={[2, 4, 5]} purchase={{ comparisonId: compatData?.id }} gender={(chartDataB?.gender as string) || 'female'} />
               </div>
             </div>
           </div>

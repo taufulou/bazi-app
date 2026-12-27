@@ -21,7 +21,7 @@ import { AuthIdentityService } from '../src/auth/auth-identity.service';
  * identifies the caller, and anything else proceeds anonymously.
  */
 import { UnauthorizedException } from '@nestjs/common';
-import { BaziService, stripPaidExplanationLayers } from '../src/bazi/bazi.service';
+import { BaziService, gateExplanation } from '../src/bazi/bazi.service';
 import { ShutdownService } from '../src/common/shutdown.service';
 
 // The REAL engine shape. The first version of this fixture invented
@@ -64,9 +64,9 @@ const ENGINE_RESPONSE = {
   },
 };
 
-describe('O3 — stripPaidExplanationLayers', () => {
+describe('O3 — gateExplanation (locked)', () => {
   it('removes every paid layer for an anonymous caller', () => {
-    const out = stripPaidExplanationLayers(ENGINE_RESPONSE) as Record<string, unknown>;
+    const out = gateExplanation(ENGINE_RESPONSE, false) as Record<string, unknown>;
 
     // ⚠️ EMPTIED, not deleted. Mobile dereferences `data.personalized.x` with
     // no guard, and its error stub always supplies `personalized: {}` — so
@@ -88,7 +88,7 @@ describe('O3 — stripPaidExplanationLayers', () => {
   });
 
   it('keeps the free tier intact — this must not become a blank response', () => {
-    const out = stripPaidExplanationLayers(ENGINE_RESPONSE) as Record<string, unknown>;
+    const out = gateExplanation(ENGINE_RESPONSE, false) as Record<string, unknown>;
 
     expect(out.generic).toEqual(ENGINE_RESPONSE.generic);
     expect((out.pillarContext as Record<string, unknown>).free).toBe(
@@ -106,19 +106,41 @@ describe('O3 — stripPaidExplanationLayers', () => {
 
   it('does not mutate the engine response it was given', () => {
     const copy = JSON.parse(JSON.stringify(ENGINE_RESPONSE));
-    stripPaidExplanationLayers(ENGINE_RESPONSE);
+    gateExplanation(ENGINE_RESPONSE, false);
     expect(ENGINE_RESPONSE).toEqual(copy);
   });
 
   it('is total — passes non-object responses straight through', () => {
     for (const v of [null, undefined, 'a string', 42, [1, 2]]) {
-      expect(stripPaidExplanationLayers(v)).toEqual(v);
+      expect(gateExplanation(v, false)).toEqual(v);
     }
   });
 
   it('tolerates a response with no pillarContext / dayPillarCombo', () => {
-    const out = stripPaidExplanationLayers({ generic: 'x' }) as Record<string, unknown>;
-    expect(out).toEqual({ generic: 'x' });
+    const out = gateExplanation({ generic: 'x' }, false) as Record<string, unknown>;
+    expect(out).toEqual({ generic: 'x', unlocked: false });
+  });
+
+  // The engine wraps its answer. Only the un-enveloped shape used to be tested,
+  // and the paid text went out to everyone in production.
+  it('strips inside the engine envelope and says it is locked', () => {
+    const out = gateExplanation({ status: 'success', data: ENGINE_RESPONSE }, false) as {
+      status: string;
+      data: Record<string, unknown>;
+    };
+    expect(out.status).toBe('success');
+    expect(out.data.unlocked).toBe(false);
+    expect(out.data.personalized).toEqual({});
+    expect(out.data.generic).toEqual(ENGINE_RESPONSE.generic);
+    const serialized = JSON.stringify(out);
+    for (const paid of ['Layer B', 'Layer C', 'Layer D', '配偶多為務實持家', 'PAID']) {
+      expect(serialized).not.toContain(paid);
+    }
+  });
+
+  it('returns everything, marked unlocked, when allowed', () => {
+    const out = gateExplanation({ status: 'success', data: ENGINE_RESPONSE }, true);
+    expect(out).toEqual({ status: 'success', data: { ...ENGINE_RESPONSE, unlocked: true } });
   });
 });
 
@@ -139,6 +161,8 @@ describe('O3 — stripPaidExplanationLayers', () => {
 describe('O3 — passthroughExplainElement gates on the caller tier', () => {
   function makeService(tier: string | null) {
     const prisma = {
+      baziReading: { findFirst: jest.fn().mockResolvedValue(null) },
+      baziComparison: { findFirst: jest.fn().mockResolvedValue(null) },
       user: {
         findUnique: jest
           .fn()
@@ -159,13 +183,20 @@ describe('O3 — passthroughExplainElement gates on the caller tier', () => {
     // Stub the engine hop — this test is about the gate, not the transport.
     (service as unknown as { enginePassthrough: unknown }).enginePassthrough = jest
       .fn()
-      .mockResolvedValue(JSON.parse(JSON.stringify(ENGINE_RESPONSE)));
+      .mockResolvedValue(JSON.parse(JSON.stringify({ status: 'success', data: ENGINE_RESPONSE })));
     return { service, prisma };
+  }
+
+  async function explain(service: BaziService, body: Record<string, unknown>, clerkUserId?: string) {
+    const res = (await service.passthroughExplainElement(body, clerkUserId)) as {
+      data: Record<string, unknown>;
+    };
+    return res.data;
   }
 
   it('ANONYMOUS caller (no clerkUserId) gets the free tier only', async () => {
     const { service, prisma } = makeService('PRO');
-    const out = (await service.passthroughExplainElement({}, undefined)) as Record<string, unknown>;
+    const out = await explain(service, {}, undefined);
 
     expect(out.personalized).toEqual({});
     expect(out.generic).toEqual(ENGINE_RESPONSE.generic);
@@ -175,13 +206,13 @@ describe('O3 — passthroughExplainElement gates on the caller tier', () => {
 
   it('FREE-tier caller gets the free tier only', async () => {
     const { service } = makeService('FREE');
-    const out = (await service.passthroughExplainElement({}, 'clerk_free')) as Record<string, unknown>;
+    const out = await explain(service, {}, 'clerk_free');
     expect(out.personalized).toEqual({});
   });
 
   it('SUBSCRIBER gets every layer', async () => {
     const { service } = makeService('PRO');
-    const out = (await service.passthroughExplainElement({}, 'clerk_pro')) as Record<string, unknown>;
+    const out = await explain(service, {}, 'clerk_pro');
 
     expect(out.personalized).toEqual(ENGINE_RESPONSE.personalized);
     expect((out.pillarContext as Record<string, unknown>).paid).toBeDefined();
@@ -189,13 +220,59 @@ describe('O3 — passthroughExplainElement gates on the caller tier', () => {
 
   it('fails CLOSED — an unknown user, or a DB error, serves the free tier', async () => {
     const { service: unknownUser } = makeService(null);
-    const a = (await unknownUser.passthroughExplainElement({}, 'clerk_ghost')) as Record<string, unknown>;
+    const a = await explain(unknownUser, {}, 'clerk_ghost');
     expect(a.personalized).toEqual({});
 
     const { service: broken, prisma } = makeService('PRO');
     prisma.user.findUnique.mockRejectedValue(new Error('db down'));
-    const b = (await broken.passthroughExplainElement({}, 'clerk_pro')) as Record<string, unknown>;
+    const b = await explain(broken, {}, 'clerk_pro');
     expect(b.personalized).toEqual({});
+  });
+
+  // Owner's rule (2026-12-27): buying a reading unlocks that chart's explanations;
+  // members see them on any chart; everyone else gets the free text.
+  it('unlocks for a non-member on a reading they own, and asks for exactly that', async () => {
+    const { service, prisma } = makeService('FREE');
+    prisma.baziReading.findFirst.mockResolvedValue({ id: 'r1' });
+    const out = await explain(service, { value: '戊', reading_id: 'r1' }, 'clerk_free');
+
+    expect(out.unlocked).toBe(true);
+    expect(out.personalized).toEqual(ENGINE_RESPONSE.personalized);
+    expect(prisma.baziReading.findFirst.mock.calls[0][0].where).toMatchObject({
+      id: 'r1',
+      user: { clerkUserId: 'clerk_free' },
+      refundedAt: null,
+    });
+    // The engine is never told about purchases.
+    const engine = (service as unknown as { enginePassthrough: jest.Mock }).enginePassthrough;
+    expect(engine).toHaveBeenCalledWith('/explain-element', { value: '戊' });
+  });
+
+  it('unlocks for a non-member on a paid 合盤 they own', async () => {
+    const { service, prisma } = makeService('FREE');
+    prisma.baziComparison.findFirst.mockResolvedValue({ id: 'c1' });
+    expect((await explain(service, { comparison_id: 'c1' }, 'clerk_free')).unlocked).toBe(true);
+    expect(prisma.baziComparison.findFirst.mock.calls[0][0].where).toEqual({
+      id: 'c1',
+      user: { clerkUserId: 'clerk_free' },
+      paidAt: { not: null },
+    });
+  });
+
+  it('stays locked for a purchase that is not theirs, a non-string id, or no sign-in', async () => {
+    const { service, prisma } = makeService('FREE');
+    expect((await explain(service, { reading_id: 'someone-else' }, 'clerk_free')).unlocked).toBe(false);
+    prisma.baziReading.findFirst.mockResolvedValue({ id: 'r1' });
+    prisma.baziReading.findFirst.mockClear();
+    expect((await explain(service, { reading_id: { not: '' } }, 'clerk_free')).unlocked).toBe(false);
+    expect((await explain(service, { reading_id: 'r1' }, undefined)).unlocked).toBe(false);
+    expect(prisma.baziReading.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('stays locked when the purchase lookup fails', async () => {
+    const { service, prisma } = makeService('FREE');
+    prisma.baziReading.findFirst.mockRejectedValue(new Error('db down'));
+    expect((await explain(service, { reading_id: 'r1' }, 'clerk_free')).personalized).toEqual({});
   });
 });
 

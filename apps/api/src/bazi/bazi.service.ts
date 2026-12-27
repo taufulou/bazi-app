@@ -127,12 +127,26 @@ export const COMPARISON_CREATE_LOCK_TTL_SECONDS =
  * mobile caller with a TypeError. Emptying keeps the invariant and leaks
  * nothing.
  *
+ * ⚠️ The engine answers `{ status, data: { generic, personalized, … } }`. This
+ * once looked only at the top level, so nothing was ever stripped in production
+ * while tests on an un-enveloped fixture passed. `unlocked` tells the client
+ * which version it got, so no screen has to guess from its own tier state.
+ *
  * Pure + total: a non-object response passes through untouched.
  */
-export function stripPaidExplanationLayers(result: unknown): unknown {
-  if (!result || typeof result !== 'object' || Array.isArray(result)) return result;
+export function gateExplanation(result: unknown, unlocked: boolean): unknown {
+  if (!isPlainObject(result)) return result;
+  if (isPlainObject(result.data)) {
+    return { ...result, data: gateExplanation(result.data, unlocked) };
+  }
+  return { ...(unlocked ? result : stripPaidLayers(result)), unlocked };
+}
 
-  const src = result as Record<string, unknown>;
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+function stripPaidLayers(src: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...src };
 
   // Layers B/C/D. Emptied rather than removed — see the note above.
@@ -2791,6 +2805,9 @@ export class BaziService {
    * `pillarMeaning`, Layer C `godRoleMeaning`/`godRole`, Layer D
    * `genderMeaning`) plus `pillarContext.paid`.
    *
+   * Unlocked for members on any chart, and for anyone on the chart of a reading
+   * or 合盤 they bought (`reading_id` / `comparison_id` in the body).
+   *
    * @param clerkUserId optional — the route is public, so anonymous callers
    *                    are normal and simply get the free tier.
    */
@@ -2798,9 +2815,48 @@ export class BaziService {
     body: Record<string, unknown>,
     clerkUserId?: string,
   ): Promise<unknown> {
-    const result = await this.enginePassthrough('/explain-element', body);
-    if (await this.isSubscriberByClerkId(clerkUserId)) return result;
-    return stripPaidExplanationLayers(result);
+    const { reading_id: readingId, comparison_id: comparisonId, ...engineBody } = body;
+    const [result, unlocked] = await Promise.all([
+      this.enginePassthrough('/explain-element', engineBody),
+      this.canReadPaidExplanations(clerkUserId, readingId, comparisonId),
+    ]);
+    return gateExplanation(result, unlocked);
+  }
+
+  /** Fails CLOSED, like the tier lookup it extends. */
+  private async canReadPaidExplanations(
+    clerkUserId: string | undefined,
+    readingId: unknown,
+    comparisonId: unknown,
+  ): Promise<boolean> {
+    if (!clerkUserId) return false;
+    if (await this.isSubscriberByClerkId(clerkUserId)) return true;
+    try {
+      if (typeof readingId === 'string') {
+        // Not `creditsUsed > 0` alone: a reading served from cache costs 0 and is
+        // still the user's. A charged one counts before its text has arrived.
+        const owned = await this.prisma.baziReading.findFirst({
+          where: {
+            id: readingId,
+            user: { clerkUserId },
+            refundedAt: null,
+            OR: [{ creditsUsed: { gt: 0 } }, { aiInterpretation: { not: Prisma.DbNull } }],
+          },
+          select: { id: true },
+        });
+        return !!owned;
+      }
+      if (typeof comparisonId === 'string') {
+        const owned = await this.prisma.baziComparison.findFirst({
+          where: { id: comparisonId, user: { clerkUserId }, paidAt: { not: null } },
+          select: { id: true },
+        });
+        return !!owned;
+      }
+    } catch (err) {
+      this.logger.warn(`explain-element purchase lookup failed, serving free tier: ${err}`);
+    }
+    return false;
   }
 
   /**

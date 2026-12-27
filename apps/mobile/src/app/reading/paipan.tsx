@@ -9,9 +9,7 @@ import BirthDataForm from '../../components/BirthDataForm';
 import BaziChart from '../../components/BaziChart';
 import { calculateBazi } from '../../lib/bazi-api';
 import type { BaziChartData } from '../../lib/bazi-types';
-import { getUserProfile } from '../../lib/api';
 import { userMessage } from '../../lib/user-message';
-import { useOnReturn } from '../../lib/use-on-return';
 import {
   fetchBirthProfiles,
   createBirthProfile,
@@ -34,14 +32,10 @@ export default function PaipanScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [savedProfiles, setSavedProfiles] = useState<BirthProfile[]>([]);
-  const [isSubscriber, setIsSubscriber] = useState(false);
   const [previewSavedId, setPreviewSavedId] = useState<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   // The form's button is at its foot, so the chart would otherwise open partway down.
   const scrollToTop = () => scrollRef.current?.scrollTo({ y: 0, animated: false });
-  // Re-read on return: the chart's pop-up can send the user off to buy a membership.
-  const [profileVersion, setProfileVersion] = useState(0);
-  useOnReturn(() => setProfileVersion((n) => n + 1));
 
   useEffect(() => {
     if (!isSignedIn) return;
@@ -50,10 +44,8 @@ export default function PaipanScreen() {
       try {
         const token = await getToken();
         if (!token || cancelled) return;
-        const [profiles, profile] = await Promise.all([fetchBirthProfiles(token), getUserProfile(token)]);
-        if (cancelled) return;
-        setSavedProfiles(profiles);
-        setIsSubscriber(profile.subscriptionTier !== 'FREE');
+        const profiles = await fetchBirthProfiles(token);
+        if (!cancelled) setSavedProfiles(profiles);
       } catch {
         /* non-fatal — the free preview still works */
       }
@@ -63,7 +55,7 @@ export default function PaipanScreen() {
     };
     // getToken omitted (unstable Clerk ref → fetch loop).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSignedIn, profileVersion]);
+  }, [isSignedIn]);
 
   const handleSubmit = useCallback(
     async (data: BirthDataFormValues, _profileId: string | null, saveIntent?: SaveProfileIntent) => {
@@ -128,7 +120,6 @@ export default function PaipanScreen() {
             name={chartMeta?.name}
             birthDate={chartMeta?.birthDate}
             gender={gender}
-            isSubscriber={isSubscriber}
           />
         </>
       ) : (

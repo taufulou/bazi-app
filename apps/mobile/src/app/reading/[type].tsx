@@ -515,7 +515,6 @@ export default function ReadingFlowScreen() {
               name={chartName}
               birthDate={chartBirthDate}
               gender={chartGender}
-              isSubscriber={false}
               visibleSections={isRevealing ? revealedSections : undefined}
             />
             {revealComplete && slug ? (
@@ -557,7 +556,7 @@ export default function ReadingFlowScreen() {
                 name={chartName}
                 birthDate={chartBirthDate}
                 gender={chartGender}
-                isSubscriber
+                purchase={{ readingId }}
               />
             ) : null}
 
