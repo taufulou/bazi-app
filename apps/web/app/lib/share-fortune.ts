@@ -8,7 +8,7 @@
  *   clipboard image → anchor download.
  * - `loadFortuneCardFonts`: force-loads Noto Serif TC weights used by
  *   ShareableFortuneCard so html2canvas captures them instead of system
- *   fallback. Critical because `next/font/google` uses `display: swap`,
+ *   fallback. Critical because the faces use `font-display: swap`,
  *   which means fonts may not be requested until something references them.
  */
 

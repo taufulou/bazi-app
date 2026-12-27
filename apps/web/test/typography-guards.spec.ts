@@ -681,3 +681,34 @@ describe('Guard F — token file and custom properties cannot drift', () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe('heading fonts are self-hosted', () => {
+  // `next/font/google` downloads fonts during `next build`; a bad reply from
+  // Google failed a production build on 2026-12-27.
+  it('never imports next/font/google', () => {
+    const bad = walk(APP, /\.tsx?$/)
+      .filter((f) => /from\s+['"]next\/font\/google['"]/.test(fs.readFileSync(f, 'utf8')))
+      .map(rel);
+    expect(bad).toEqual([]);
+  });
+
+  // The names must match: a variable naming a family nobody loads falls back to
+  // the system serif without any error.
+  it.each(['tc', 'sc'])('loads the %s family its CSS variable names, at 400 and 700', (lang) => {
+    const layout = fs.readFileSync(path.join(APP, 'layout.tsx'), 'utf8');
+    const globals = fs.readFileSync(path.join(APP, 'globals.css'), 'utf8');
+    const family = `Noto Serif ${lang.toUpperCase()}`;
+    expect(globals).toContain(`--font-noto-serif-${lang}: "${family}"`);
+    // Via package.json: jest maps every `.css` specifier to a stub.
+    const pkg = path.dirname(require.resolve(`@fontsource/noto-serif-${lang}/package.json`));
+    for (const weight of ['400', '700']) {
+      const sheet = `@fontsource/noto-serif-${lang}/${weight}.css`;
+      expect(layout).toContain(`import "${sheet}";`);
+      const css = fs.readFileSync(path.join(pkg, `${weight}.css`), 'utf8');
+      expect(new Set(css.match(/font-family: '[^']+'/g))).toEqual(new Set([`font-family: '${family}'`]));
+      expect(new Set(css.match(/font-weight: [^;]+/g))).toEqual(new Set([`font-weight: ${weight}`]));
+      // Sliced, not one multi-megabyte file.
+      expect(css.match(/unicode-range:/g)!.length).toBeGreaterThan(90);
+    }
+  });
+});

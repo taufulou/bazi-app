@@ -2,12 +2,22 @@ import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { zhTW } from "@clerk/localizations";
 import localFont from "next/font/local";
-import { Noto_Serif_TC, Noto_Serif_SC } from "next/font/google";
 import { PostHogProvider } from "./providers";
 import { clerkAppearance } from "./lib/clerk-appearance";
 import SignedOutRedirect from "./components/SignedOutRedirect";
 import LanguageProvider from "./components/LanguageProvider";
 import LanguageFirstRunModal from "./components/LanguageFirstRunModal";
+// Heading serifs, self-hosted from npm: `next/font/google` downloads them during
+// `next build`, and a bad reply from Google failed a production build
+// (2026-12-27). Each file is one of ~100 `unicode-range` slices per weight, so a
+// page only fetches the slices it shows. The `--font-noto-serif-*` variables that
+// name these families live in globals.css.
+// Use these static packages, NOT `@fontsource-variable/*`: the variable faces
+// declare weight 200–900, so headings styled 500/600/800 would change weight.
+import "@fontsource/noto-serif-tc/400.css";
+import "@fontsource/noto-serif-tc/700.css";
+import "@fontsource/noto-serif-sc/400.css";
+import "@fontsource/noto-serif-sc/700.css";
 import "./globals.css";
 import { SITE_URL } from './lib/site-url';
 
@@ -18,24 +28,6 @@ const geistSans = localFont({
 const geistMono = localFont({
   src: "./fonts/GeistMonoVF.woff",
   variable: "--font-geist-mono",
-});
-
-const notoSerifTC = Noto_Serif_TC({
-  subsets: ["latin"],
-  weight: ["400", "700"],
-  display: "swap",
-  variable: "--font-noto-serif-tc",
-});
-
-// Simplified serif — loaded for zh-CN users. `preload: false` keeps it off the
-// critical path for zh-TW users; the body-scoped `[data-lang="zh-CN"]` remap in
-// globals.css points `--font-noto-serif-tc` at this variable.
-const notoSerifSC = Noto_Serif_SC({
-  subsets: ["latin"],
-  weight: ["400", "700"],
-  display: "swap",
-  variable: "--font-noto-serif-sc",
-  preload: false,
 });
 
 const BASE_URL = SITE_URL;
@@ -83,7 +75,7 @@ export default function RootLayout({
   return (
     <ClerkProvider localization={zhTW} appearance={clerkAppearance}>
       <html lang="zh-TW">
-        <body className={`${geistSans.variable} ${geistMono.variable} ${notoSerifTC.variable} ${notoSerifSC.variable}`}>
+        <body className={`${geistSans.variable} ${geistMono.variable}`}>
           <PostHogProvider>
             <LanguageProvider>
               <SignedOutRedirect />
