@@ -181,7 +181,8 @@ describe('Guard D — raw fontSize budget ratchets down', () => {
    * adding a style outside the role system — migrate it instead of raising the
    * budget. Lower it whenever a pass drops it, so the ratchet keeps its teeth.
    */
-  const BUDGET = 325; // 340 -> 325: the fortune-surface type uplift moved 15 raw
+  const BUDGET = 319; // 325 -> 319: the store redesign.
+  // 340 -> 325: the fortune-surface type uplift moved 15 raw
   // `fontSize.sm` prose declarations onto the `body` / `bodyTight` roles.
   // Comments no longer count toward the total (see stripComments below).
 

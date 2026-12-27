@@ -47,3 +47,15 @@ it('both navigation layouts clear the side bar', () => {
   expect(read('_layout.tsx')).toMatch(/contentStyle: \{[^}]*\.\.\.side/);
   expect(read('(authenticated)/_layout.tsx')).toMatch(/screenLayout=[\s\S]*?\[styles\.screen, side\]/);
 });
+
+it('the reading page pads itself and never draws outside its frame', () => {
+  const read = (f: string) => readFileSync(join(SRC, 'app', f), 'utf8');
+  // It fills the window so its art runs under the side bar…
+  expect(read('_layout.tsx')).toMatch(/name="reading\/\[type\]"[^/]*contentStyle: OWN_INSETS/);
+  // …so its text and floating buttons must be padded here, and `visible` overflow
+  // would let scrolled text show above the title bar.
+  const page = read('reading/[type].tsx');
+  expect(page).toContain('contentContainerStyle={[styles.content, sidePad]}');
+  expect(page).toContain('style={[styles.overlays, side]}');
+  expect(page.replace(/^\s*\/\/.*$/gm, '')).not.toContain("overflow: 'visible'");
+});

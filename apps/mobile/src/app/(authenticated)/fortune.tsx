@@ -254,6 +254,9 @@ export default function FortuneScreen() {
     if (focusNonce) setTab('day');
   }, [focusNonce]);
 
+  // Also re-read on return: buying a membership must unlock the other dates at once.
+  const [tierVersion, setTierVersion] = useState(0);
+  useOnReturn(() => setTierVersion((n) => n + 1));
   useEffect(() => {
     if (!isSignedIn) return;
     let cancelled = false;
@@ -272,7 +275,7 @@ export default function FortuneScreen() {
     };
     // getToken is a fresh ref each render (Clerk) — omit to avoid a fetch loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSignedIn]);
+  }, [isSignedIn, tierVersion]);
 
   // Birth profiles for the switcher. Silent on failure (switcher hides when
   // profiles.length <= 1 anyway). Re-read on return: 命盤 are edited elsewhere.

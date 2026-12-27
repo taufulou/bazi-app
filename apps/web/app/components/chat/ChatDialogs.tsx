@@ -39,6 +39,8 @@ export interface ChatDialogProps {
      *  whether free quota covers the remaining session capacity. Mirrors
      *  the actual charging logic in ChatDrawer.handleDialogAction. */
     freeQuotaRemaining: number;
+    /** False before the first message: Dialog 1 then offers to start, not continue. */
+    started: boolean;
   };
   /** T6 fix — true while a purchaseExtension call is in flight. Used to
    *  disable any button whose action is `extend` or `continue_paid` so a
@@ -106,13 +108,14 @@ function renderDialog(
   switch (key) {
     case 'extend_standard': {
       const c = EXTEND_STANDARD;
+      const secondary = c.secondary(context);
       return (
         <>
           <h3 id="chat-dialog-title" className={styles.title}>
-            {c.title}
+            {c.title(context)}
           </h3>
           <div className={styles.body}>
-            {c.body.map((line) => (
+            {c.body(context).map((line) => (
               <p key={line} className={styles.bodyLine}>
                 {line}
               </p>
@@ -120,9 +123,9 @@ function renderDialog(
           </div>
           <div className={styles.actions}>
             <ActionBtn
-              label={c.secondary.label}
-              disabled={isDisabled(c.secondary.action)}
-              onClick={() => onAction(c.secondary.action, key)}
+              label={secondary.label}
+              disabled={isDisabled(secondary.action)}
+              onClick={() => onAction(secondary.action, key)}
             />
             <ActionBtn
               primary

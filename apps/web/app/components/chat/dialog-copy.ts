@@ -15,15 +15,20 @@ export type { ChatDialogKey };
 // Dialog 1 — Credit-extension prompt
 // ============================================================
 
+/** `started` is false before the first message, when nothing has been «used up» yet. */
 export const EXTEND_STANDARD = {
   key: 'extend_standard' as const,
-  title: '此對話的免費訊息已用完',
-  body: [
-    '支付 1 點數可繼續對話 10 則',
-    '此對話最多可進行至第 30 則',
-  ],
-  secondary: { label: '結束此對話', action: 'cancel' as const },
-  primary: { label: '支付 1 點數繼續', action: 'extend' as const },
+  title: ({ started }: { started: boolean }) =>
+    started ? '此對話的訊息已用完' : '開始與 AI 命理師對話',
+  body: ({ started }: { started: boolean }) =>
+    started
+      ? ['支付 1 點，可繼續對話 10 則', '此對話最多可進行至第 30 則']
+      : ['支付 1 點，可對話 10 則'],
+  secondary: ({ started }: { started: boolean }) => ({
+    label: started ? '結束此對話' : '取消',
+    action: 'cancel' as const,
+  }),
+  primary: { label: '支付 1 點', action: 'extend' as const },
 };
 
 // ============================================================

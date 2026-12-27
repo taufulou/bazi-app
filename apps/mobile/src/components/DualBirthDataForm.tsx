@@ -206,7 +206,7 @@ export default function DualBirthDataForm({
         <BirthDataForm
           title={zh('對方')}
           subtitle={zh('選擇已儲存的人，或輸入新的出生資料')}
-          submitLabel={comparisonType === 'romance' ? zh('查看合盤分數') : zh('開始合盤分析')}
+          submitLabel={comparisonType === 'romance' ? zh('免費查看雙方命盤') : zh('開始合盤分析')}
           savedProfiles={bSavedProfiles}
           onSubmit={handleBSubmit}
           isLoading={busy}

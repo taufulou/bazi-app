@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator, Modal, ScrollView } from 'react-native';
+import { useAuth } from '@clerk/clerk-expo';
 import { BlurView } from 'expo-blur';
 import { X } from 'lucide-react-native';
 import { colors, radius, spacing, fontSize, fonts, text as T } from '../theme';
@@ -10,6 +11,7 @@ import {
   type ElementType,
   type GodRoles,
   type FourPillarsPayload,
+  type ChartPurchase,
 } from '../lib/element-explanation-api';
 import { useSidePadding } from '../lib/side-insets';
 
@@ -26,11 +28,15 @@ interface ElementExplanationProps {
   info: ElementClickInfo | null;
   godRoles: GodRoles;
   fourPillars?: FourPillarsPayload;
-  isSubscriber: boolean;
+  purchase?: ChartPurchase;
   gender: string;
   /** Called when the user taps the unlock CTA (paywall wired in M6). */
   onUnlock?: () => void;
 }
+
+/** Blurred behind the unlock button. The real text never reaches a locked screen. */
+const LOCKED_PLACEHOLDER =
+  '依您的日主強弱與喜用神，說明此元素落在這一柱時，對性格、事業、感情與家人關係的影響，以及它與命盤其他各柱之間的互動。';
 
 const CATEGORY_LABELS: Record<string, string> = {
   ten_god: '十神',
@@ -73,12 +79,18 @@ export function ElementExplanation({
   info,
   godRoles,
   fourPillars,
-  isSubscriber,
+  purchase,
   gender,
   onUnlock,
 }: ElementExplanationProps) {
   const zh = useZh();
-  const side = useSidePadding();
+  const { getToken } = useAuth();
+  // Clerk's getToken is not a stable reference; as an effect dependency it loops.
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+  const { readingId, comparisonId } = purchase ?? {};
+  // On the content, not the sheet: the divider and scroll area span the sheet.
+  const side = useSidePadding(spacing.xl);
   const [cache] = useState(() => new Map<string, ElementExplanationData>());
   const [data, setData] = useState<ElementExplanationData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -89,17 +101,24 @@ export function ElementExplanation({
     let cancelled = false;
     setLoading(true);
     setData(null);
-    fetchElementExplanation(
-      {
-        elementType: info.elementType,
-        value: info.value,
-        pillar: info.pillar,
-        godRoles,
-        gender,
-        fourPillars,
-      },
-      cache,
-    )
+    getTokenRef
+      .current()
+      .catch(() => null)
+      .then((token) =>
+        fetchElementExplanation(
+          {
+            elementType: info.elementType,
+            value: info.value,
+            pillar: info.pillar,
+            godRoles,
+            gender,
+            fourPillars,
+            purchase: { readingId, comparisonId },
+            token,
+          },
+          cache,
+        ),
+      )
       .then((res) => {
         if (!cancelled) setData(res);
       })
@@ -109,9 +128,11 @@ export function ElementExplanation({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, info, godRoles, gender, fourPillars, cache]);
+  }, [isOpen, info, godRoles, gender, fourPillars, readingId, comparisonId, cache]);
 
   const hasData = data && !data.error && data.generic.name;
+  // The server decides; the paid layers are absent whenever this is false.
+  const unlocked = !!data?.unlocked;
 
   // A plain RN Modal bottom-sheet — @gorhom's BottomSheetModal does not present
   // under this SDK-57 New-Architecture + expo-router setup (present() is a no-op),
@@ -120,11 +141,11 @@ export function ElementExplanation({
     <Modal visible={isOpen} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.modalRoot}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" />
-        <View style={[styles.sheet, side]}>
+        <View style={styles.sheet}>
           <View style={styles.handleBar}>
             <View style={styles.handle} />
           </View>
-          <View style={styles.header}>
+          <View style={[styles.header, side]}>
             <View style={{ flex: 1 }}>
               <Text style={styles.headerTitle}>
                 {info ? zh(info.value) : ''}
@@ -137,7 +158,7 @@ export function ElementExplanation({
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView contentContainerStyle={[styles.content, side]}>
         {loading ? (
           <View style={styles.center}>
             <ActivityIndicator color={colors.red} />
@@ -173,7 +194,7 @@ export function ElementExplanation({
                   {zh('日柱')}：{info ? zh(info.value) : ''}
                   <Text style={styles.comboGrade}> {zh(data!.dayPillarCombo.grade)}</Text>
                 </Text>
-                {isSubscriber ? (
+                {unlocked ? (
                   <>
                     {data!.dayPillarCombo.specialLabels?.length ? (
                       <View style={styles.chipRow}>
@@ -200,13 +221,13 @@ export function ElementExplanation({
             {/* Pillar context — free teaser for non-subscribers */}
             {data!.pillarContext && info?.elementType !== 'seasonal_state' ? (
               <Text style={styles.bodyText}>
-                {zh(isSubscriber ? data!.pillarContext.paid : data!.pillarContext.free)}
+                {zh(unlocked ? data!.pillarContext.paid : data!.pillarContext.free)}
               </Text>
             ) : null}
 
             {/* Personalized (paid) block — gated */}
-            {info?.elementType !== 'seasonal_state' && (data!.personalized.pillarMeaning || data!.personalized.godRoleMeaning) ? (
-              isSubscriber ? (
+            {info?.elementType !== 'seasonal_state' ? (
+              unlocked ? (
                 <View style={styles.paidBlock}>
                   {data!.personalized.godRole ? (
                     <Text style={styles.godRoleBadge}>{zh(godRoleLabel(data!.personalized.godRole))}</Text>
@@ -237,9 +258,9 @@ export function ElementExplanation({
                 </View>
               ) : (
                 <View style={styles.paywall}>
-                  <View style={styles.blurWrap}>
+                  <View style={styles.blurWrap} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                     <Text style={[styles.bodyText, styles.blurredText]} numberOfLines={4}>
-                      {data!.personalized.pillarMeaning || '——'}
+                      {zh(LOCKED_PLACEHOLDER)}
                     </Text>
                     <BlurView intensity={18} tint="light" style={StyleSheet.absoluteFill} />
                   </View>
@@ -273,7 +294,6 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.xl,
     paddingBottom: spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.ruleHair,

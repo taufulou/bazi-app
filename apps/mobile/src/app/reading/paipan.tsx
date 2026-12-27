@@ -1,5 +1,5 @@
 import { useAuth } from '@clerk/clerk-expo';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Redirect } from 'expo-router';
 import { ChevronLeft } from 'lucide-react-native';
@@ -9,7 +9,6 @@ import BirthDataForm from '../../components/BirthDataForm';
 import BaziChart from '../../components/BaziChart';
 import { calculateBazi } from '../../lib/bazi-api';
 import type { BaziChartData } from '../../lib/bazi-types';
-import { getUserProfile } from '../../lib/api';
 import { userMessage } from '../../lib/user-message';
 import {
   fetchBirthProfiles,
@@ -33,8 +32,10 @@ export default function PaipanScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [savedProfiles, setSavedProfiles] = useState<BirthProfile[]>([]);
-  const [isSubscriber, setIsSubscriber] = useState(false);
   const [previewSavedId, setPreviewSavedId] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  // The form's button is at its foot, so the chart would otherwise open partway down.
+  const scrollToTop = () => scrollRef.current?.scrollTo({ y: 0, animated: false });
 
   useEffect(() => {
     if (!isSignedIn) return;
@@ -43,10 +44,8 @@ export default function PaipanScreen() {
       try {
         const token = await getToken();
         if (!token || cancelled) return;
-        const [profiles, profile] = await Promise.all([fetchBirthProfiles(token), getUserProfile(token)]);
-        if (cancelled) return;
-        setSavedProfiles(profiles);
-        setIsSubscriber(profile.subscriptionTier !== 'FREE');
+        const profiles = await fetchBirthProfiles(token);
+        if (!cancelled) setSavedProfiles(profiles);
       } catch {
         /* non-fatal — the free preview still works */
       }
@@ -76,6 +75,7 @@ export default function PaipanScreen() {
         setGender(data.gender);
         setChartMeta({ name: data.name, birthDate: data.birthDate });
         setChart(result);
+        scrollToTop();
       } catch (e) {
         setError(zh(userMessage(e, '排盤失敗，請稍後再試')));
         setLoading(false);
@@ -108,10 +108,10 @@ export default function PaipanScreen() {
   if (isLoaded && !isSignedIn) return <Redirect href="/sign-in" />;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView ref={scrollRef} style={styles.container} contentContainerStyle={styles.content}>
       {chart ? (
         <>
-          <Pressable style={styles.backRow} onPress={() => setChart(null)} accessibilityRole="button">
+          <Pressable style={styles.backRow} onPress={() => { setChart(null); scrollToTop(); }} accessibilityRole="button">
             <ChevronLeft color={colors.red} size={20} />
             <Text style={styles.backText}>{zh('重新排盤')}</Text>
           </Pressable>
@@ -120,7 +120,6 @@ export default function PaipanScreen() {
             name={chartMeta?.name}
             birthDate={chartMeta?.birthDate}
             gender={gender}
-            isSubscriber={isSubscriber}
           />
         </>
       ) : (

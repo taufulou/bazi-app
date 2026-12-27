@@ -9,13 +9,15 @@
  * lightweight path here shows the overall score + the streamed sections.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, type LayoutChangeEvent } from 'react-native';
 import { useAuth } from '@clerk/clerk-expo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, TriangleAlert } from 'lucide-react-native';
 import { colors, fonts, fontSize, spacing, radius, rhythm } from '../../theme';
 import { useZh } from '../../lib/language';
 import { getUserProfile } from '../../lib/api';
+import { STORE_CREDITS } from '../../lib/links';
+import { useOnReturn } from '../../lib/use-on-return';
 import { userMessage } from '../../lib/user-message';
 import { fetchBirthProfiles, type BirthProfile } from '../../lib/birth-profiles-api';
 import {
@@ -104,7 +106,6 @@ export default function CompatScreen() {
   const [profiles, setProfiles] = useState<BirthProfile[]>([]);
   const [credits, setCredits] = useState(0);
 
-  const [tier, setTier] = useState<string>('FREE');
   const [loadingUser, setLoadingUser] = useState(true);
 
   const [step, setStep] = useState<Step>('input');
@@ -124,7 +125,7 @@ export default function CompatScreen() {
   // otherwise open two streams / two generate-ai calls). Reset in handleNew.
   const revealingRef = useRef(false);
 
-  // Load profiles + credits/tier on mount.
+  // Load profiles + credits on mount.
   useEffect(() => {
     (async () => {
       try {
@@ -133,7 +134,6 @@ export default function CompatScreen() {
         const [prof, user] = await Promise.all([fetchBirthProfiles(token), getUserProfile(token)]);
         setProfiles(prof);
         setCredits(user.credits);
-        setTier(user.subscriptionTier);
       } catch {
         /* a silent failure here just yields an empty form */
       } finally {
@@ -144,6 +144,11 @@ export default function CompatScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const scrollRef = useRef<ScrollView>(null);
+  const scrollToTop = () => scrollRef.current?.scrollTo({ y: 0, animated: false });
+  /** Set by the unlock: keep the score in view until it has loaded or the user scrolls. */
+  const followScoreRef = useRef(false);
+
   const refreshCredits = useCallback(async () => {
     try {
       const token = await getToken();
@@ -152,6 +157,18 @@ export default function CompatScreen() {
       setCredits(user.credits);
     } catch {
       /* non-fatal */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useOnReturn(() => void refreshCredits()); // points bought or spent elsewhere
+
+  /** Loads the unlocked result (scores and labels are withheld until it is paid). */
+  const reloadComparison = useCallback(async (id: string) => {
+    try {
+      const token = await getToken();
+      if (token) setComparison(await getCompatibility(token, id));
+    } catch {
+      // Non-fatal: the score card offers 重新載入.
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -177,6 +194,7 @@ export default function CompatScreen() {
         setStep('result');
         setRevealed(false);
         setAiData(null);
+        scrollToTop();
         void refreshCredits();
       } catch (e) {
         setError(
@@ -206,6 +224,7 @@ export default function CompatScreen() {
       return;
     }
     setError(null);
+    followScoreRef.current = true;
     setRevealed(true);
     setStreaming(true);
     setAiData({ sections: [], isV2: true });
@@ -236,14 +255,7 @@ export default function CompatScreen() {
       const refetchPaidPayload = () => {
         if (refetchedAfterUnlock) return;
         refetchedAfterUnlock = true;
-        void (async () => {
-          try {
-            const t2 = await getToken();
-            if (t2) setComparison(await getCompatibility(t2, comparison.id));
-          } catch {
-            // Non-fatal — `onDone` refetches again, and reopening recovers it.
-          }
-        })();
+        void reloadComparison(comparison.id);
       };
 
       streamRef.current = streamCompatibilityReading(token, comparison.id, {
@@ -274,15 +286,7 @@ export default function CompatScreen() {
           // breakdown, 桃花 counts) — so without this the header, and the share
           // card, render 0 分 right after the user paid. `paidAt` is set by now,
           // so the GET returns it unstripped.
-          void (async () => {
-            try {
-              const t = await getToken();
-              if (t) setComparison(await getCompatibility(t, comparison.id));
-            } catch {
-              // Non-fatal: the sections already rendered, and reopening the
-              // comparison recovers the header.
-            }
-          })();
+          void reloadComparison(comparison.id);
         },
         onError: (err) => {
           setStreaming(false);
@@ -353,7 +357,7 @@ export default function CompatScreen() {
     }
     // getToken omitted (unstable ref).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [comparison, isRomance, refreshCredits, zh, requireAiConsent]);
+  }, [comparison, isRomance, refreshCredits, reloadComparison, zh, requireAiConsent]);
 
   const handleNew = useCallback(() => {
     streamRef.current?.close();
@@ -365,6 +369,7 @@ export default function CompatScreen() {
     setStreaming(false);
     setAiData(null);
     setError(null);
+    scrollToTop();
   }, []);
 
   // Re-hydrate a saved comparison in place (from a history/past-readings tap or
@@ -386,6 +391,7 @@ export default function CompatScreen() {
         const comp = await getCompatibility(token, id);
         setComparison(comp);
         setStep('result');
+        scrollToTop();
         setStreaming(false);
         const ai = comp.aiInterpretation ? transformAIResponse(comp.aiInterpretation) : null;
         if (ai) {
@@ -423,6 +429,11 @@ export default function CompatScreen() {
     void hydrateComparison(id);
   }, [idParam, hydrateComparison, router]);
 
+  const followScore = (e: LayoutChangeEvent) => {
+    if (!followScoreRef.current) return;
+    scrollRef.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - spacing.lg), animated: true });
+  };
+
   if (loadingUser) {
     return (
       <View style={styles.centered}>
@@ -434,8 +445,12 @@ export default function CompatScreen() {
   return (
     <View style={styles.root}>
       <ScrollView
+        ref={scrollRef}
         style={styles.container}
         contentContainerStyle={styles.content}
+        onScrollBeginDrag={() => {
+          followScoreRef.current = false;
+        }}
       >
       {step === 'input' ? (
         <>
@@ -478,12 +493,13 @@ export default function CompatScreen() {
             const headerA = sameGender ? `${partyLabel(genderA)} · ${nameA}` : partyLabel(genderA);
             const headerB = sameGender ? `${partyLabel(genderB)} · ${nameB}` : partyLabel(genderB);
             const displayScore = rpa?.blendedScore ?? calc.adjustedScore ?? calc.overallScore ?? 0;
+            // Withheld until paid, so just after 解鎖 it is still on its way.
+            const scoreReady = (rpa?.blendedScore ?? calc.adjustedScore ?? calc.overallScore) !== undefined;
             const displayLabel = rpa?.blendedLabel ?? calc.label ?? '';
             const hourUnknownA = !!rpa?.lovePersonalityA?.hourUnknown;
             const hourUnknownB = !!rpa?.lovePersonalityB?.hourUnknown;
             const sweetness = rpa?.postMarriageQuality?.sweetness?.score;
             const stability = rpa?.postMarriageQuality?.stability?.score;
-            const isSub = tier !== 'FREE';
 
             return (
               <>
@@ -500,9 +516,9 @@ export default function CompatScreen() {
                     to YYYY-MM-DD; the raw profile value is a full ISO timestamp and
                     rendered verbatim as 「1987-01-25T00:00:00.000Z」. */}
                 <Text style={styles.partyLabel}>{zh(headerA)}</Text>
-                <BaziChart data={chartA} name={nameA} birthDate={isoDateOnly(birthA)} gender={genderA} isSubscriber={isSub} />
+                <BaziChart data={chartA} name={nameA} birthDate={isoDateOnly(birthA)} gender={genderA} purchase={{ comparisonId: comparison.id }} />
                 <Text style={styles.partyLabel}>{zh(headerB)}</Text>
-                <BaziChart data={chartB} name={nameB} birthDate={isoDateOnly(birthB)} gender={genderB} isSubscriber={isSub} />
+                <BaziChart data={chartB} name={nameB} birthDate={isoDateOnly(birthB)} gender={genderB} purchase={{ comparisonId: comparison.id }} />
 
                 {/* Pre-reveal gate */}
                 {!revealed ? (
@@ -516,6 +532,7 @@ export default function CompatScreen() {
                       genderB={genderB}
                       creditCost={COMPAT_CREDIT_COST}
                       userCredits={credits}
+                      onBuyCredits={() => router.push(STORE_CREDITS)}
                     />
                   ) : (
                     <View style={styles.genericGate}>
@@ -540,19 +557,46 @@ export default function CompatScreen() {
                 {/* Post-reveal */}
                 {revealed ? (
                   <>
-                    {isRomance ? (
-                      <CompatibilityScoreRevealV2
-                        score={displayScore}
-                        label={displayLabel}
-                        scoreBreakdown={rpa?.scoreBreakdown}
-                        nameA={nameA}
-                        nameB={nameB}
-                        peachBlossomCountA={rpa?.peachBlossomCountA ?? 0}
-                        peachBlossomCountB={rpa?.peachBlossomCountB ?? 0}
-                        spouseStarCountA={rpa?.spouseStarCountA ?? 0}
-                        spouseStarCountB={rpa?.spouseStarCountB ?? 0}
-                        romancePA={rpa}
-                      />
+                    {!scoreReady ? (
+                      <View style={styles.genericGate} onLayout={followScore}>
+                        {streaming ? (
+                          <>
+                            <ActivityIndicator color={colors.red} />
+                            <Text style={styles.genericDesc}>{zh('正在載入合盤分數…')}</Text>
+                          </>
+                        ) : (
+                          <>
+                            <Text style={styles.genericDesc}>{zh('合盤分數暫時無法載入')}</Text>
+                            <Pressable
+                              style={styles.revealBtn}
+                              onPress={() => void reloadComparison(comparison.id)}
+                              accessibilityRole="button"
+                            >
+                              <Text style={styles.revealBtnText}>{zh('重新載入')}</Text>
+                            </Pressable>
+                          </>
+                        )}
+                      </View>
+                    ) : isRomance ? (
+                      <View
+                        onLayout={(e) => {
+                          followScore(e);
+                          followScoreRef.current = false;
+                        }}
+                      >
+                        <CompatibilityScoreRevealV2
+                          score={displayScore}
+                          label={displayLabel}
+                          scoreBreakdown={rpa?.scoreBreakdown}
+                          nameA={nameA}
+                          nameB={nameB}
+                          peachBlossomCountA={rpa?.peachBlossomCountA ?? 0}
+                          peachBlossomCountB={rpa?.peachBlossomCountB ?? 0}
+                          spouseStarCountA={rpa?.spouseStarCountA ?? 0}
+                          spouseStarCountB={rpa?.spouseStarCountB ?? 0}
+                          romancePA={rpa}
+                        />
+                      </View>
                     ) : (
                       <View style={styles.genericGate}>
                         <Text style={styles.genericScore}>
@@ -564,20 +608,22 @@ export default function CompatScreen() {
                     )}
 
                     {/* Share the compat result as a PNG (gated on a settled score). */}
-                    <ShareFortuneButton
-                      label="分享合盤結果"
-                      renderCard={(cardRef) => (
-                        <ShareableCompatibilityCard
-                          ref={cardRef}
-                          score={displayScore}
-                          label={displayLabel}
-                          nameA={nameA}
-                          nameB={nameB}
-                          sweetness={sweetness}
-                          stability={stability}
-                        />
-                      )}
-                    />
+                    {scoreReady ? (
+                      <ShareFortuneButton
+                        label="分享合盤結果"
+                        renderCard={(cardRef) => (
+                          <ShareableCompatibilityCard
+                            ref={cardRef}
+                            score={displayScore}
+                            label={displayLabel}
+                            nameA={nameA}
+                            nameB={nameB}
+                            sweetness={sweetness}
+                            stability={stability}
+                          />
+                        )}
+                      />
+                    ) : null}
 
                     {hourUnknownA || hourUnknownB ? (
                       <View style={[styles.hourBanner, styles.hourBannerRow]}>

@@ -1,5 +1,5 @@
 import { useAuth } from '@clerk/clerk-expo';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ScrollText, ChevronRight } from 'lucide-react-native';
@@ -7,6 +7,7 @@ import { READING_TYPE_META, type ReadingType } from '@repo/shared';
 import { colors, spacing, fontSize, radius, fonts, shadows, text as T } from '../../theme';
 import { useZh } from '../../lib/language';
 import { getUserProfile } from '../../lib/api';
+import { useOnReturn } from '../../lib/use-on-return';
 
 /** The 4 paid Bazi readings shown on the 解讀 hub (in display order). */
 const PAID_READINGS: ReadingType[] = ['lifetime', 'love', 'career', 'annual'];
@@ -22,25 +23,23 @@ export default function ReadingsHubScreen() {
   const router = useRouter();
   const [credits, setCredits] = useState<number | null>(null);
 
-  useEffect(() => {
-    if (!isSignedIn) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const token = await getToken();
-        if (!token || cancelled) return;
-        const profile = await getUserProfile(token);
-        if (!cancelled) setCredits(profile.credits);
-      } catch {
-        /* non-fatal — hub renders without the credit chip */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  const loadCredits = useCallback(async () => {
+    try {
+      const token = await getToken();
+      if (!token) return;
+      setCredits((await getUserProfile(token)).credits);
+    } catch {
+      /* non-fatal — hub renders without the credit chip */
+    }
     // getToken omitted (unstable Clerk ref → fetch loop).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSignedIn]);
+  }, []);
+
+  useEffect(() => {
+    if (isSignedIn) void loadCredits();
+  }, [isSignedIn, loadCredits]);
+  // Points are bought and spent on other screens while this tab stays mounted.
+  useOnReturn(() => void loadCredits());
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>

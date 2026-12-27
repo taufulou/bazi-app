@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import styles from "./BaziChart.module.css";
 import ElementExplanation, { type ElementClickInfo } from "./ElementExplanation";
-import { extractGodRoles, extractFourPillars, type GodRoles, type ElementType, type FourPillarsPayload } from "../lib/element-explanation-api";
+import { extractGodRoles, extractFourPillars, type GodRoles, type ElementType, type FourPillarsPayload, type ChartPurchase } from "../lib/element-explanation-api";
 
 // ============================================================
 // Types (matching Python engine output)
@@ -102,7 +102,7 @@ interface BaziChartProps {
   birthTime?: string;
   visibleSections?: number; // 0-6. undefined = all visible (backwards compatible)
   hideSections?: number[];  // array of section indices to skip (e.g. [2,4,5])
-  isSubscriber?: boolean;   // For element explanation paywall
+  purchase?: ChartPurchase; // The reading this chart belongs to, if any. Members need none.
   gender?: string;          // For gender-specific explanations
   onElementClick?: (info: ElementClickInfo) => void; // Optional external callback
 }
@@ -219,7 +219,7 @@ const SHOW_SHENSHA_SECTION = false;
  */
 export const CHART_REVEAL_SECTIONS = SHOW_SHENSHA_SECTION ? 6 : 5;
 
-export default function BaziChart({ data, name, birthDate, birthTime, visibleSections, hideSections, isSubscriber, gender, onElementClick }: BaziChartProps) {
+export default function BaziChart({ data, name, birthDate, birthTime, visibleSections, hideSections, purchase, gender, onElementClick }: BaziChartProps) {
   const { fourPillars: fp, dayMaster: dm, lunarDate } = data;
   // 時辰未知: the engine blanks the hour pillar (empty stem) for unknown-時辰 charts.
   const hourUnknown = !fp.hour?.stem;
@@ -754,7 +754,7 @@ export default function BaziChart({ data, name, birthDate, birthTime, visibleSec
           pillarLabel={selectedElement.pillarLabel}
           godRoles={godRoles}
           fourPillars={fourPillarsPayload}
-          isSubscriber={isSubscriber ?? false}
+          purchase={purchase}
           gender={gender ?? "male"}
         />
       )}

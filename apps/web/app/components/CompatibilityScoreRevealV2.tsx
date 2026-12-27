@@ -106,8 +106,8 @@ export default function CompatibilityScoreRevealV2({
   const scoreColor = getScoreColor(score);
 
   // 老師寄語 narrative (same logic as former MasterNote)
-  const sweetness = romancePA?.postMarriageQuality?.sweetness?.score ?? 50;
-  const stability = romancePA?.postMarriageQuality?.stability?.score ?? 50;
+  const sweetness = romancePA?.postMarriageQuality?.sweetness?.score;
+  const stability = romancePA?.postMarriageQuality?.stability?.score;
   const crisisLevel = romancePA?.combinedCrisis?.destructiveLevel ?? romancePA?.combinedCrisis?.overallLevel ?? '';
 
   let opening: string;
@@ -123,13 +123,21 @@ export default function CompatibilityScoreRevealV2({
     ? `綜合配對指數為${score}分（配對基礎${scoreBreakdown.baseScore}分，婚後甜蜜度${scoreBreakdown.sweetnessScore}分，穩定度${scoreBreakdown.stabilityScore}分）。`
     : `綜合配對指數為${score}分。`;
 
-  const qualityLine = sweetness >= 80 && stability >= 80
+  // Never a stand-in number: a missing score shows 「—」 and says nothing about it.
+  const known = sweetness !== undefined && stability !== undefined;
+  const metricTone = (v: number | undefined) =>
+    v === undefined ? undefined : v >= 70 ? 'good' : v >= 40 ? 'fair' : 'poor';
+  const qualityLine = !known
+    ? ''
+    : sweetness >= 80 && stability >= 80
     ? '婚後相處品質相當高，兩人能感受到幸福和安全感。'
     : sweetness >= 60 || stability >= 60
     ? '婚後有一定的相處基礎，但需要雙方共同用心經營。'
     : '婚後需要較多的包容和磨合，建議提前了解彼此的差異。';
 
-  const crisisLine = crisisLevel === '輕微' || crisisLevel === '良好'
+  const crisisLine = !crisisLevel
+    ? ''
+    : crisisLevel === '輕微' || crisisLevel === '良好'
     ? '合婚危機等級較低，這是長久穩定的好基礎。'
     : crisisLevel === '中等'
     ? '存在一些需要注意的合婚風險，但只要雙方願意溝通，都可以化解。'
@@ -240,24 +248,26 @@ export default function CompatibilityScoreRevealV2({
 
         {/* Key metrics row */}
         <div className={styles.metricsRow}>
-          <div className={styles.metricCard} data-tone={sweetness >= 70 ? 'good' : sweetness >= 40 ? 'fair' : 'poor'}>
+          <div className={styles.metricCard} data-tone={metricTone(sweetness)}>
             <span className={styles.metricLabel}>甜蜜度</span>
-            <span className={styles.metricValue}>{sweetness}<small>分</small></span>
+            <span className={styles.metricValue}>{sweetness ?? '—'}{sweetness !== undefined && <small>分</small>}</span>
           </div>
-          <div className={styles.metricCard} data-tone={stability >= 70 ? 'good' : stability >= 40 ? 'fair' : 'poor'}>
+          <div className={styles.metricCard} data-tone={metricTone(stability)}>
             <span className={styles.metricLabel}>穩定度</span>
-            <span className={styles.metricValue}>{stability}<small>分</small></span>
+            <span className={styles.metricValue}>{stability ?? '—'}{stability !== undefined && <small>分</small>}</span>
           </div>
-          <div className={styles.metricCard} data-tone={crisisLevel === '輕微' || crisisLevel === '良好' ? 'good' : crisisLevel === '中等' ? 'fair' : 'poor'}>
+          <div className={styles.metricCard} data-tone={!crisisLevel ? undefined : crisisLevel === '輕微' || crisisLevel === '良好' ? 'good' : crisisLevel === '中等' ? 'fair' : 'poor'}>
             <span className={styles.metricLabel}>危機等級</span>
             <span className={styles.metricValue}>{crisisLevel || '—'}</span>
           </div>
         </div>
 
         {/* Encouragement line */}
-        <p className={styles.masterNoteEncouragement}>
-          💬 {qualityLine}{crisisLine}
-        </p>
+        {(qualityLine || crisisLine) && (
+          <p className={styles.masterNoteEncouragement}>
+            💬 {qualityLine}{crisisLine}
+          </p>
+        )}
 
         <p className={styles.masterNoteFooter}>
           以下為詳細的逐項分析，幫助你們更深入了解彼此的感情特質和相處模式。

@@ -5114,9 +5114,13 @@ chat that ~30k-token cached system block (30,173 measured 2026-09-29) at the 2×
   same file must EQUAL it (`test/reading-type-surface.spec.ts`). What can be
   bought here can be streamed, and nothing else can be either.
 - **`@Public()` routes get optional auth** — the guard verifies a token when present so
-  `explain-element` can tell a subscriber from an anonymous caller. The paywall is server-side
-  (`stripPaidExplanationLayers`), which **empties** rather than deletes keys — mobile dereferences
-  `data.personalized.pillarMeaning` unguarded.
+  `explain-element` can tell who is asking. The paywall is server-side (`gateExplanation`), which
+  **empties** rather than deletes keys — mobile dereferences `data.personalized.pillarMeaning`
+  unguarded. **Rule (owner, 2026-12-27): members see the paid explanations on any chart; a
+  non-member only on the chart of a reading or 合盤 they bought** (clients send `reading_id` /
+  `comparison_id`; the server checks ownership). Clients render from the server's `data.unlocked`,
+  never from their own tier state. ⚠️ The engine wraps its answer in `{ status, data }`; the old gate
+  read the top level and stripped nothing in production, so test it with the wrapper.
 - **Subscribers pay credits.** There is no tier branch in `createReading`; `isSubscriber ||` was
   removed from three entitlement gates because it granted free access nothing else implied.
 - **Never gate content on `creditsUsed > 0`** — 0-credit cache-hit readings are deliberately free.

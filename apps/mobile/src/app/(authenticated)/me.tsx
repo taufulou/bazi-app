@@ -11,6 +11,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { accountDisplayName, accountEmailLabel } from '../../lib/account-display';
 import { PRIVACY_URL, SUPPORT_MAILTO, TERMS_URL } from '../../lib/links';
 import { useAiConsent } from '../../lib/ai-consent';
+import { useOnReturn } from '../../lib/use-on-return';
 import { signOutAndClear } from '../../lib/session';
 import { loadPurchases } from '../../lib/lazy-purchases';
 
@@ -63,6 +64,7 @@ export default function MeScreen() {
   useEffect(() => {
     void loadProfile();
   }, [loadProfile]);
+  useOnReturn(() => void loadProfile());
 
   const handleSignOut = () => {
     Alert.alert(zh('登出'), zh('確定要登出嗎？'), [

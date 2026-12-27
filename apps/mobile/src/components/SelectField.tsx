@@ -68,7 +68,8 @@ export function SelectField({
   openAt,
 }: SelectFieldProps) {
   const zh = useZh();
-  const side = useSidePadding();
+  // On the rows, not the sheet: their dividers and tints span the sheet.
+  const side = useSidePadding(spacing.xl);
   const [open, setOpen] = useState(false);
 
   const flat = sections ? sections.flatMap((s) => s.data) : options ?? [];
@@ -84,7 +85,7 @@ export function SelectField({
     const isSel = item.value === value;
     return (
       <Pressable
-        style={[styles.optionRow, fixedHeight && styles.optionRowFixed, isSel && styles.optionRowSelected]}
+        style={[styles.optionRow, side, fixedHeight && styles.optionRowFixed, isSel && styles.optionRowSelected]}
         onPress={() => select(item.value)}
         accessibilityRole="button"
       >
@@ -113,8 +114,8 @@ export function SelectField({
 
       <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
-        <View style={[styles.sheet, side]}>
-          <View style={styles.sheetHeader}>
+        <View style={styles.sheet}>
+          <View style={[styles.sheetHeader, side]}>
             <Text style={styles.sheetTitle}>{zh(title ?? placeholder ?? '請選擇')}</Text>
             <Pressable onPress={() => setOpen(false)} accessibilityRole="button" hitSlop={8}>
               <X color={colors.textSecondary} size={22} />
@@ -126,7 +127,7 @@ export function SelectField({
               keyExtractor={(item) => item.value}
               renderItem={({ item }) => renderItem(item)}
               renderSectionHeader={({ section }) => (
-                <Text style={styles.sectionHeader}>{zh(section.title)}</Text>
+                <Text style={[styles.sectionHeader, side]}>{zh(section.title)}</Text>
               )}
               stickySectionHeadersEnabled={false}
               keyboardShouldPersistTaps="handled"
@@ -180,7 +181,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.lg,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderLight,
@@ -191,14 +191,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.textAccent,
     backgroundColor: colors.bgSecondary,
-    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.sm,
   },
   optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.lg,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderLight,

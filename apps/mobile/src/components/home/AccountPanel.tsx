@@ -20,6 +20,8 @@ import { useRouter } from 'expo-router';
 import { colors, fonts, fontSize, spacing, radius, shadows, text as T } from '../../theme';
 import { useZh } from '../../lib/language';
 import { getUserProfile, type SubscriptionTier } from '../../lib/api';
+import { STORE_CREDITS } from '../../lib/links';
+import { useOnReturn } from '../../lib/use-on-return';
 
 /** Balance at/below which the 點數即將用完 bar shows. Mirrors the web threshold. */
 const LOW_CREDIT_THRESHOLD = 3;
@@ -64,7 +66,10 @@ export default function AccountPanel() {
   const [credits, setCredits] = useState<number | null>(null);
   const [tier, setTier] = useState<SubscriptionTier>('FREE');
   const [isLoading, setIsLoading] = useState(true);
-  const [hasError, setHasError] = useState(false);
+
+  // Points are bought and spent on other screens while the home tab stays mounted.
+  const [version, setVersion] = useState(0);
+  useOnReturn(() => setVersion((n) => n + 1));
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -76,16 +81,13 @@ export default function AccountPanel() {
     void (async () => {
       try {
         const token = await getToken();
-        if (!token) {
-          if (!cancelled) setHasError(true);
-          return;
-        }
+        if (!token) return;
         const profile = await getUserProfile(token);
         if (cancelled) return;
         setCredits(profile.credits);
         setTier(profile.subscriptionTier);
       } catch {
-        if (!cancelled) setHasError(true);
+        // Keep whatever loaded before; with nothing loaded the static CTA shows.
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -95,7 +97,7 @@ export default function AccountPanel() {
     };
     // getToken is a fresh ref each render (Clerk) — omit it to avoid a fetch loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoaded, isSignedIn]);
+  }, [isLoaded, isSignedIn, version]);
 
   // Not signed in — static CTA.
   if (isLoaded && !isSignedIn) return <StaticCTA />;
@@ -109,7 +111,7 @@ export default function AccountPanel() {
   }
 
   // API error — fall back to the static CTA (never an error message).
-  if (hasError || credits === null) return <StaticCTA />;
+  if (credits === null) return <StaticCTA />;
 
   const showLowWarning = credits <= LOW_CREDIT_THRESHOLD;
 
@@ -119,7 +121,7 @@ export default function AccountPanel() {
         <View style={styles.warningBar}>
           <Text style={styles.warningText}>{zh('⚠️ 點數即將用完')}</Text>
           <Pressable
-            onPress={() => router.push('/store')}
+            onPress={() => router.push(STORE_CREDITS)}
             hitSlop={10}
             accessibilityRole="button"
           >
@@ -140,7 +142,7 @@ export default function AccountPanel() {
             </Pressable>
             <Pressable
               style={styles.buyCreditsSecondary}
-              onPress={() => router.push('/store')}
+              onPress={() => router.push(STORE_CREDITS)}
               accessibilityRole="button"
             >
               <Text style={styles.buyCreditsSecondaryText}>{zh('或直接購買點數')}</Text>
@@ -157,7 +159,7 @@ export default function AccountPanel() {
             </Pressable>
             <Pressable
               style={styles.buyCreditsBtn}
-              onPress={() => router.push('/store')}
+              onPress={() => router.push(STORE_CREDITS)}
               accessibilityRole="button"
             >
               <Text style={styles.buyCreditsBtnText}>{zh('💎 購買點數')}</Text>

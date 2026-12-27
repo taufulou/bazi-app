@@ -2018,7 +2018,7 @@ function ValidReadingPage({ readingType }: { readingType: ReadingTypeSlug }) {
                 birthDate={formValues?.birthDate}
                 birthTime={formValues?.birthTime}
                 visibleSections={isFullPageLayout && isRevealing ? revealedSections : undefined}
-                isSubscriber={isSubscriber}
+                purchase={{ readingId: currentReadingId }}
                 gender={formValues?.gender || "male"}
               />
             )}

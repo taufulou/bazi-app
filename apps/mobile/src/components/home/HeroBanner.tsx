@@ -32,6 +32,7 @@ import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
 import { colors, fonts, fontSize, radius, shadows, spacing } from '../../theme';
 import { useLang, useZh } from '../../lib/language';
+import { STORE_CREDITS } from '../../lib/links';
 import { getActiveBanners, type BannerSlide } from '../../lib/banner-api';
 
 interface GradientSlide {
@@ -91,10 +92,11 @@ const READING_ROUTE_TYPES = new Set(['lifetime', 'love', 'career', 'annual']);
  */
 export function mapHref(href: string): Href | null {
   switch (href) {
-    // No mobile pricing page — subscriptions/credits both live in the store.
+    // One screen on mobile, with a tab for each of the web's two pages.
     case '/pricing':
-    case '/store':
       return '/store';
+    case '/store':
+      return STORE_CREDITS;
     // 合盤 and 日/月/年運 are TABS on mobile, not /reading/* routes.
     case '/reading/compatibility':
       return '/(authenticated)/compat';

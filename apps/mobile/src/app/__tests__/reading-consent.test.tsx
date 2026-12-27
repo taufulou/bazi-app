@@ -21,7 +21,7 @@ jest.mock('expo-router', () => {
   Stack.Screen = function StackScreen() {
     return null;
   };
-  return { useRouter: () => router, useLocalSearchParams: () => params, Redirect: () => null, Stack };
+  return { useRouter: () => router, useLocalSearchParams: () => params, useFocusEffect: () => {}, Redirect: () => null, Stack };
 });
 jest.mock('@clerk/clerk-expo', () => ({
   useAuth: () => ({ getToken: jest.fn().mockResolvedValue('tok'), isSignedIn: true, isLoaded: true }),

@@ -842,9 +842,10 @@ export default function ChatDrawer({
         context={{
           remainingPaid,
           messagesUntilHardCap,
+          started: session.messageCount > 0,
           freeQuotaRemaining: session.payment?.freeQuotaRemaining ?? 0,
         }}
-        // T6 fix — disables Dialog 1's «支付 1 點數繼續» (and any other
+        // T6 fix — disables Dialog 1's «支付 1 點» (and any other
         // extension-purchase action button) while a request is in flight.
         // Backend has its own Redis SETNX defense; this prevents the
         // user-visible race where a second click would otherwise pop an

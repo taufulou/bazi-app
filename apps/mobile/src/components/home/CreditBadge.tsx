@@ -7,8 +7,8 @@
  * the API is down. `ref.refresh()` re-pulls the balance after a purchase.
  *
  * Routing: web links to 3 routes (/dashboard/subscription, /store, /pricing);
- * mobile has one /store screen (credit packs + subscription tiers), so all three
- * targets point there.
+ * mobile has one /store screen with two tabs, so the points pill opens its packs
+ * and the other two open its plans.
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
@@ -17,6 +17,8 @@ import { useRouter } from 'expo-router';
 import { colors, fontSize, spacing, radius, text as T } from '../../theme';
 import { useZh } from '../../lib/language';
 import { getUserProfile, type SubscriptionTier } from '../../lib/api';
+import { STORE_CREDITS } from '../../lib/links';
+import { useOnReturn } from '../../lib/use-on-return';
 
 /**
  * Exported so 我的 and the store screen render the same tier wording as the header
@@ -120,6 +122,9 @@ const CreditBadge = forwardRef<CreditBadgeHandle, CreditBadgeProps>(function Cre
     // fetchProfile is stable (useCallback with []), so this cannot loop.
   }, [isLoaded, isSignedIn, fetchProfile]);
 
+  // Points are bought and spent on other screens while the home tab stays mounted.
+  useOnReturn(() => void fetchProfile());
+
   useImperativeHandle(ref, () => ({ refresh: fetchProfile }), [fetchProfile]);
 
   if (!isSignedIn) return null;
@@ -159,7 +164,7 @@ const CreditBadge = forwardRef<CreditBadgeHandle, CreditBadgeProps>(function Cre
       </Pressable>
 
       <Pressable
-        onPress={() => router.push('/store')}
+        onPress={() => router.push(STORE_CREDITS)}
         hitSlop={10}
         accessibilityRole="button"
         accessibilityLabel={zh(`購買點數（目前餘額：${credits} 點）`)}

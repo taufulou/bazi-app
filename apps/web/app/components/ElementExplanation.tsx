@@ -4,7 +4,7 @@
  * ElementExplanation — Bottom sheet component for Bazi chart element explanations.
  *
  * Rendered via React Portal at document.body to avoid z-index/overflow clipping.
- * Shows Layer A (free) always + Layers B/C/D (paid) based on isSubscriber.
+ * Shows Layer A (free) always + Layers B/C/D (paid) when the server says they are unlocked.
  * When API returns an error (no template yet), shows "coming soon" fallback.
  */
 
@@ -19,6 +19,7 @@ import {
   type ElementType,
   type GodRoles,
   type FourPillarsPayload,
+  type ChartPurchase,
   type InteractionData,
   type PillarContextData,
 } from '../lib/element-explanation-api';
@@ -41,9 +42,13 @@ interface ElementExplanationProps {
   pillarLabel: string;
   godRoles: GodRoles;
   fourPillars?: FourPillarsPayload;
-  isSubscriber: boolean;
+  purchase?: ChartPurchase;
   gender: string;
 }
+
+/** Blurred behind the unlock button. The real text never reaches a locked page. */
+const LOCKED_PLACEHOLDER =
+  '依您的日主強弱與喜用神，說明此元素落在這一柱時，對性格、事業、感情與家人關係的影響，以及它與命盤其他各柱之間的互動。';
 
 // ── Category display names ──
 const CATEGORY_LABELS: Record<string, string> = {
@@ -89,13 +94,14 @@ export default function ElementExplanation({
   pillarLabel,
   godRoles,
   fourPillars,
-  isSubscriber,
+  purchase,
   gender,
 }: ElementExplanationProps) {
   const [data, setData] = useState<ElementExplanationData | null>(null);
   const [loading, setLoading] = useState(false);
   const cacheRef = useRef(new Map<string, ElementExplanationData>());
   const router = useRouter();
+  const { readingId, comparisonId } = purchase ?? {};
 
   // Fetch explanation when opened
   useEffect(() => {
@@ -112,6 +118,7 @@ export default function ElementExplanation({
         godRoles,
         gender,
         fourPillars,
+        purchase: { readingId, comparisonId },
       },
       cacheRef.current,
     ).then((result) => {
@@ -127,7 +134,7 @@ export default function ElementExplanation({
     });
 
     return () => { cancelled = true; };
-  }, [isOpen, elementType, value, pillar, gender, godRoles, fourPillars]);
+  }, [isOpen, elementType, value, pillar, gender, godRoles, fourPillars, readingId, comparisonId]);
 
   // Close on Escape key
   useEffect(() => {
@@ -238,6 +245,8 @@ export default function ElementExplanation({
     }
 
     const { generic, personalized } = data;
+    // The server decides; the paid layers are absent whenever this is false.
+    const unlocked = !!data.unlocked;
 
     return (
       <div className={styles.content}>
@@ -260,7 +269,7 @@ export default function ElementExplanation({
         )}
 
         {/* Day Pillar Combo — Free tier teaser (only for day stem) */}
-        {!isSubscriber && data.dayPillarCombo && (
+        {!unlocked && data.dayPillarCombo && (
           <div className={styles.comboTeaser}>
             <div className={styles.comboHeader}>
               <span className={styles.comboTitle}>
@@ -283,7 +292,7 @@ export default function ElementExplanation({
         {elementType !== 'seasonal_state' && <hr className={styles.divider} />}
 
         {/* Pillar context — free tier teaser (skip for seasonal_state) */}
-        {!isSubscriber && elementType !== 'seasonal_state' && data.pillarContext?.free && (
+        {!unlocked && elementType !== 'seasonal_state' && data.pillarContext?.free && (
           <div className={styles.pillarContextFree}>
             <span className={styles.pillarContextIcon}>📍</span>
             <p className={styles.pillarContextText}>{data.pillarContext.free}</p>
@@ -291,8 +300,8 @@ export default function ElementExplanation({
         )}
 
         {/* Paid section — skip for seasonal_state (free tier only) */}
-        {elementType === 'seasonal_state' ? null : isSubscriber ? (
-          // ── Subscriber: show all personalized layers ──
+        {elementType === 'seasonal_state' ? null : unlocked ? (
+          // ── Unlocked: show all personalized layers ──
           <>
             <div className={styles.personalizedHeader}>
               個人化解讀
@@ -403,13 +412,9 @@ export default function ElementExplanation({
             )}
           </>
         ) : (
-          // ── Non-subscriber: show teaser + CTA ──
+          // ── Locked: show teaser + CTA ──
           <div className={styles.teaserSection}>
-            {personalized.pillarMeaning && (
-              <div className={styles.teaserBlur}>
-                {personalized.pillarMeaning}
-              </div>
-            )}
+            <div className={styles.teaserBlur} aria-hidden="true">{LOCKED_PLACEHOLDER}</div>
             <div className={styles.teaserCta}>
               <button className={styles.teaserBtn} onClick={() => router.push('/pricing')}>
                 🔓 解鎖個人化解讀

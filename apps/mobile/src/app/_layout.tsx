@@ -55,7 +55,7 @@ function AppStack() {
         headerStyle: { backgroundColor: colors.bgCard },
         headerTintColor: colors.textAccent,
         headerTitleStyle: { fontWeight: 'bold', color: colors.textPrimary },
-        // Every pushed screen clears iPhone Duo's side bar here; the two screens that
+        // Every pushed screen clears iPhone Duo's side bar here; the screens that
         // handle their own insets opt out below.
         contentStyle: { backgroundColor: colors.bgPrimary, ...side },
         // Arrow only: the default label is the previous route's name, which for
@@ -71,7 +71,7 @@ function AppStack() {
       <Stack.Screen name="profiles" options={{ title: '我的命盤' }} />
       <Stack.Screen name="history" options={{ title: '歷史分析記錄' }} />
       <Stack.Screen name="reading/paipan" options={{ title: '八字排盤' }} />
-      <Stack.Screen name="reading/[type]" options={{ title: '命理解讀' }} />
+      <Stack.Screen name="reading/[type]" options={{ title: '命理解讀', contentStyle: OWN_INSETS }} />
       <Stack.Screen name="store" options={{ title: '購買點數與方案' }} />
     </Stack>
   );

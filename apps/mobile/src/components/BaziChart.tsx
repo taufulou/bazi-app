@@ -2,12 +2,13 @@ import { useMemo, useState, useEffect, useRef } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView, ActivityIndicator, useWindowDimensions } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors, radius, spacing, fonts, surfaces, text as T } from '../theme';
 import { useSideInsets } from '../lib/side-insets';
 import { useZh } from '../lib/language';
 import { ElementExplanation, type ElementClickInfo } from './ElementExplanation';
-import { extractGodRoles, extractFourPillars } from '../lib/element-explanation-api';
+import { extractGodRoles, extractFourPillars, type ChartPurchase } from '../lib/element-explanation-api';
 import type { BaziChartData, PillarData } from '../lib/bazi-types';
 
 // ── Constants (ported verbatim from web BaziChart) ──
@@ -155,7 +156,8 @@ interface BaziChartProps {
   data: BaziChartData;
   name?: string;
   birthDate?: string;
-  isSubscriber?: boolean;
+  /** The purchase this chart belongs to, if any. Members need none. */
+  purchase?: ChartPurchase;
   gender?: string;
   /**
    * Staged-reveal gate (0-6). When set, only the first `visibleSections` chart
@@ -170,11 +172,12 @@ export default function BaziChart({
   data,
   name,
   birthDate,
-  isSubscriber = false,
+  purchase,
   gender = 'male',
   visibleSections,
 }: BaziChartProps) {
   const zh = useZh();
+  const router = useRouter();
   const revealing = visibleSections !== undefined;
   const isVisible = (n: number) => visibleSections === undefined || visibleSections > n;
   const [selected, setSelected] = useState<ElementClickInfo | null>(null);
@@ -797,8 +800,12 @@ export default function BaziChart({
         info={selected}
         godRoles={godRoles}
         fourPillars={fourPillars}
-        isSubscriber={isSubscriber}
+        purchase={purchase}
         gender={gender}
+        onUnlock={() => {
+          setSheetOpen(false);
+          router.push('/store');
+        }}
       />
     </View>
   );

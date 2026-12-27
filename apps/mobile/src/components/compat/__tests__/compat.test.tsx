@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import CompatibilityScoreRevealV2 from '../CompatibilityScoreRevealV2';
 import CompatibilityRevealCTA from '../CompatibilityRevealCTA';
 import ShareableCompatibilityCard from '../ShareableCompatibilityCard';
@@ -68,6 +68,13 @@ describe('CompatibilityScoreRevealV2', () => {
     expect(screen.getByText(/老師寄語/)).toBeTruthy();
   });
 
+  it('never invents a 甜蜜度 / 穩定度 it was not given', async () => {
+    await render(<CompatibilityScoreRevealV2 {...base} romancePA={undefined} />);
+    expect(screen.getAllByText('—')).toHaveLength(3);
+    expect(screen.queryByText(/50/)).toBeNull();
+    expect(screen.queryByText(/婚後有一定的相處基礎|合婚方面有些挑戰/)).toBeNull();
+  });
+
   it('shows the <55 reassurance banner only for low scores', async () => {
     const { rerender } = await render(<CompatibilityScoreRevealV2 {...base} score={40} />);
     expect(screen.getByText(/分數不等於命運/)).toBeTruthy();
@@ -78,6 +85,15 @@ describe('CompatibilityScoreRevealV2', () => {
 
 // ---- CompatibilityRevealCTA ----
 describe('CompatibilityRevealCTA', () => {
+  it('short of points, the button goes to buy some instead of being dead', async () => {
+    const onReveal = jest.fn();
+    const onBuyCredits = jest.fn();
+    await render(<CompatibilityRevealCTA onReveal={onReveal} isRevealing={false} userCredits={2} onBuyCredits={onBuyCredits} />);
+    fireEvent.press(screen.getByText('購買點數'));
+    expect(onBuyCredits).toHaveBeenCalledTimes(1);
+    expect(onReveal).not.toHaveBeenCalled();
+  });
+
   it('renders the feature list + reveal button', async () => {
     await render(<CompatibilityRevealCTA onReveal={() => {}} isRevealing={false} />);
     // The button became 「解鎖完整報告 · N 點」 when the charge moved to the reveal

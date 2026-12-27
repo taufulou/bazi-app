@@ -7,7 +7,9 @@ import { Redirect, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, RefreshCw } from 'lucide-react-native';
 import { READING_TYPE_META, type ReadingType } from '@repo/shared';
 import { colors, spacing, fontSize, radius, text as T } from '../../theme';
+import { STORE_CREDITS } from '../../lib/links';
 import { useSideInsets } from '../../lib/side-insets';
+import { useOnReturn } from '../../lib/use-on-return';
 import { useZh } from '../../lib/language';
 import BirthDataForm from '../../components/BirthDataForm';
 import BaziChart, { CHART_REVEAL_SECTIONS } from '../../components/BaziChart';
@@ -112,6 +114,9 @@ export default function ReadingFlowScreen() {
   const [showUnlock, setShowUnlock] = useState(false);
   const [isUnlocking, setIsUnlocking] = useState(false);
   const side = useSideInsets();
+  const scrollRef = useRef<ScrollView>(null);
+  // The form's button is at its foot, so the chart would otherwise open partway down.
+  const scrollToTop = () => scrollRef.current?.scrollTo({ y: 0, animated: false });
   const [cacheToast, setCacheToast] = useState(false);
 
   // Staged chart reveal (preview step)
@@ -190,6 +195,7 @@ export default function ReadingFlowScreen() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useOnReturn(() => void refreshCredits()); // back from the store
 
   // Staged chart reveal — self-rescheduling timer chain (mirrors web startChartReveal).
   const startChartReveal = useCallback(() => {
@@ -296,6 +302,7 @@ export default function ReadingFlowScreen() {
       setChartBirthDate(data.birthDate);
       setChartGender(data.gender);
       setStep('preview');
+      scrollToTop();
       setLoading(false);
       startChartReveal();
     },
@@ -415,7 +422,7 @@ export default function ReadingFlowScreen() {
 
   if (!meta) {
     return (
-      <View style={styles.center}>
+      <View style={[styles.center, { paddingLeft: side.left, paddingRight: side.right }]}>
         <Text style={styles.errTitle}>{zh('找不到此解讀類型')}</Text>
         <Pressable style={styles.backBtn} onPress={() => router.back()} accessibilityRole="button">
           <Text style={styles.backBtnText}>{zh('返回')}</Text>
@@ -435,14 +442,18 @@ export default function ReadingFlowScreen() {
         })
       : null;
 
+  // This screen spans the full window so its art can run under iPhone Duo's side bar
+  // (it opts out of the Stack's side padding); everything else is padded here.
+  const sidePad = { paddingLeft: spacing.xl + side.left, paddingRight: spacing.xl + side.right };
   const showPill = (step === 'preview' && isRevealing) || (step === 'reading' && isStreaming);
   const revealComplete = !isRevealing;
 
   return (
     <View style={styles.root}>
       <ScrollView
+        ref={scrollRef}
         style={styles.container}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, sidePad]}
       >
         <Stack.Screen options={{ title: zh(meta.nameZhTw) }} />
 
@@ -451,7 +462,7 @@ export default function ReadingFlowScreen() {
             LinearGradient overlay, same as the home banner.
 
             It lives INSIDE the scroll content (absolute against the content
-            container, bled out past its padding) so it scrolls away with the
+            container, whose padding does not move it) so it scrolls away with the
             page. As a sibling of the ScrollView it was pinned to the viewport,
             so scrolled form fields slid underneath the art and 出生日期/出生時間
             labels turned unreadable orange-on-orange.
@@ -460,7 +471,7 @@ export default function ReadingFlowScreen() {
             fully transparent: at scroll 0 the ①② step indicator sits over the
             art, and the bare image had far too little contrast behind it. */}
         <View
-          style={[styles.heroBackdrop, { left: -spacing.xl - side.left, right: -spacing.xl - side.right }]}
+          style={styles.heroBackdrop}
           pointerEvents="none"
         >
           <Image source={READING_BG} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -495,7 +506,7 @@ export default function ReadingFlowScreen() {
 
         {step === 'preview' && chart ? (
           <>
-            <Pressable style={styles.backRow} onPress={() => setStep('form')} accessibilityRole="button">
+            <Pressable style={styles.backRow} onPress={() => { setStep('form'); scrollToTop(); }} accessibilityRole="button">
               <ChevronLeft color={colors.red} size={20} />
               <Text style={styles.backText}>{zh('重新選擇')}</Text>
             </Pressable>
@@ -504,7 +515,6 @@ export default function ReadingFlowScreen() {
               name={chartName}
               birthDate={chartBirthDate}
               gender={chartGender}
-              isSubscriber={false}
               visibleSections={isRevealing ? revealedSections : undefined}
             />
             {revealComplete && slug ? (
@@ -517,7 +527,7 @@ export default function ReadingFlowScreen() {
                     if (await requireAiConsent()) setShowUnlock(true);
                   })();
                 }}
-                onBuyCredits={() => router.push('/store')}
+                onBuyCredits={() => router.push(STORE_CREDITS)}
               />
             ) : null}
           </>
@@ -546,7 +556,7 @@ export default function ReadingFlowScreen() {
                 name={chartName}
                 birthDate={chartBirthDate}
                 gender={chartGender}
-                isSubscriber
+                purchase={{ readingId }}
               />
             ) : null}
 
@@ -608,7 +618,7 @@ export default function ReadingFlowScreen() {
           onCancel={() => setShowUnlock(false)}
           onBuyCredits={() => {
             setShowUnlock(false);
-            router.push('/store');
+            router.push(STORE_CREDITS);
           }}
         />
       </ScrollView>
@@ -618,33 +628,35 @@ export default function ReadingFlowScreen() {
           page and the scroll offset is preserved, so an inline banner spends its
           entire 5s life above the fold: the user never learns they weren't
           charged, which is the one thing it exists to say. */}
-      <View style={styles.toastWrap} pointerEvents="box-none">
-        <CacheToast
-          visible={cacheToast}
-          paused={isRevealing}
-          onDismiss={() => setCacheToast(false)}
-        />
-      </View>
-
-      {/* Floating progress pill (排盤中 during reveal / 解讀中 during stream). */}
-      {showPill ? (
-        <View style={styles.pillWrap} pointerEvents="none">
-          <ProgressPill
-            mode={step === 'preview' ? 'reveal' : 'stream'}
-            current={step === 'preview' ? revealedSections : aiData?.sections.length ?? 0}
-            total={step === 'preview' ? 6 : expectedSectionTotal(slug ?? '')}
+      <View style={[styles.overlays, side]} pointerEvents="box-none">
+        <View style={styles.toastWrap} pointerEvents="box-none">
+          <CacheToast
+            visible={cacheToast}
+            paused={isRevealing}
+            onDismiss={() => setCacheToast(false)}
           />
         </View>
-      ) : null}
 
-      {/* Hidden while the progress pill is up: both are bottom-anchored (pill
-          bottom-centre, FAB bottom-right) and visibly collide mid-stream. Hiding
-          it is also the correct behaviour — the chat grounds itself in the
-          finished reading, so offering it before the sections land invites a
-          question we can't answer well yet. */}
-      {step === 'reading' && readingId && !showPill ? (
-        <ChatFloatingButton onPress={() => void openChat(undefined, undefined)} />
-      ) : null}
+        {/* Floating progress pill (排盤中 during reveal / 解讀中 during stream). */}
+        {showPill ? (
+          <View style={styles.pillWrap} pointerEvents="none">
+            <ProgressPill
+              mode={step === 'preview' ? 'reveal' : 'stream'}
+              current={step === 'preview' ? revealedSections : aiData?.sections.length ?? 0}
+              total={step === 'preview' ? 6 : expectedSectionTotal(slug ?? '')}
+            />
+          </View>
+        ) : null}
+
+        {/* Hidden while the progress pill is up: both are bottom-anchored (pill
+            bottom-centre, FAB bottom-right) and visibly collide mid-stream. Hiding
+            it is also the correct behaviour — the chat grounds itself in the
+            finished reading, so offering it before the sections land invites a
+            question we can't answer well yet. */}
+        {step === 'reading' && readingId && !showPill ? (
+          <ChatFloatingButton onPress={() => void openChat(undefined, undefined)} />
+        ) : null}
+      </View>
 
       {chatReadingType && readingId ? (
         <ChatSheet
@@ -665,20 +677,16 @@ export default function ReadingFlowScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bgPrimary },
   // Transparent so the hero backdrop shows through at the top (cream below it).
-  // `visible` lets that art run under iPhone Duo's side bar, outside the page's padding.
-  container: { flex: 1, backgroundColor: 'transparent', overflow: 'visible' },
+  // Never `overflow: 'visible'`: scrolled text then shows above the title bar.
+  container: { flex: 1, backgroundColor: 'transparent' },
   // paddingBottom clears the chat FAB, which sits at bottom:24 and stands ~52pt
   // tall (so it occupies 24–76). The old value of 64 left the last card clipped
   // even after the button parks itself on scroll-down.
   content: { padding: spacing.xl, paddingBottom: 104 },
-  // Absolute against the SCROLL CONTENT (see the JSX comment). Its left/right are
-  // set inline: negative, cancelling `content`'s padding and any side bar, so the
-  // art still bleeds edge-to-edge.
-  heroBackdrop: {
-    position: 'absolute',
-    top: 0,
-    height: 260,
-  },
+  // Absolute against the SCROLL CONTENT (see the JSX comment), so edge-to-edge.
+  heroBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, height: 260 },
+  // Toast, progress pill and chat button, inset from the side bar as one group.
+  overlays: { position: 'absolute', top: 0, bottom: 0 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, backgroundColor: colors.bgPrimary },
   errTitle: { fontSize: fontSize.lg, color: colors.textSecondary },
   backBtn: { paddingVertical: spacing.sm, paddingHorizontal: spacing.xl, backgroundColor: colors.bgCard, borderRadius: radius.md },
