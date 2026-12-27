@@ -165,7 +165,7 @@ export default function SignUpScreen() {
               style={styles.input}
               value={password}
               onChangeText={setPassword}
-              placeholder={zh('設定您的密碼')}
+              placeholder={zh('設定您的密碼（至少 8 個字元）')}
               placeholderTextColor={colors.textMuted}
               secureTextEntry
             />
