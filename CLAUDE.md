@@ -646,6 +646,7 @@ ZWDS (紫微斗數) sections use a purple accent to differentiate from Bazi's re
 - Prisma v6 (not v7) — v7 has breaking constructor changes
 - Entertainment disclaimer required: 「本服務僅供參考與娛樂用途，不構成任何專業建議」
 - AI fallback chain in code: Claude → GPT-4o → Gemini — but **only Claude runs**: neither `OPENAI_API_KEY` nor `GEMINI_API_KEY` is set in production, and the privacy policy names Anthropic only. Setting either key is a privacy-policy change first (see «iOS App Store track» → AI consent).
+- **AI model: Sonnet 5.5 with thinking OFF** (owner's decision 2026-12-27; 5.6 costs the same but always thinks, and our AI only narrates what the engine computed). The ids live ONLY in `apps/api/src/ai/claude-model.ts`, enforced by `test/claude-model.spec.ts`. ⚠️ Model ids EXPIRE: Sonnet 4.5's retirement on 2026-11-30 broke readings and fortunes for four weeks with nobody alerted. 5.x rejects `temperature`, needs `claudeThinkingParams(model)`, and counts ~30% more tokens per text. Dollar figures elsewhere in this file were measured on Sonnet 4.5.
 - True Solar Time DISABLED — wall clock time used for all pillar calculations
 - Styling: CSS Modules (no Tailwind)
 

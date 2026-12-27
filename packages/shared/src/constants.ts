@@ -624,7 +624,7 @@ export const CHAT_REGROUNDING_TRIGGER_TURN = 4;
 export const CHAT_INPUT_MAX_LENGTH = 500;
 
 /** Anthropic max_tokens for assistant output per message. */
-export const CHAT_OUTPUT_MAX_TOKENS = 800;
+export const CHAT_OUTPUT_MAX_TOKENS = 1200;
 
 /** Per-user rate limits (defense-in-depth on top of credit system). */
 export const CHAT_SESSIONS_PER_HOUR = 5;

@@ -98,6 +98,10 @@ export const ENGINE_REQUEST_TIMEOUT_MS = 30_000;
 export const MAX_AI_FAILURES = 3;
 export const AI_FAILURE_BACKOFF_HOURS = 24;
 export const AI_CALL_TIMEOUT_MS = 90_000;
+/** Output cap for every fortune narration. Narratives ran 1500-2100 tokens on
+ *  Sonnet 4.5, so the old 2048 cut some off, and 5.5 counts ~30% more tokens for
+ *  the same text. A higher cap costs nothing unless the model uses it. */
+export const FORTUNE_MAX_OUTPUT_TOKENS = 6000;
 
 // ============================================================
 // Monthly constants (Phase 2.x — mirror daily pattern)

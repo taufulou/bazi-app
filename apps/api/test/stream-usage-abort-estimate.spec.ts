@@ -56,9 +56,11 @@ describe('stream usage — aborted output estimate', () => {
     const u = emptyStreamUsage();
     absorbStreamUsage(start(22222), u);
     for (let i = 0; i < 115; i++) absorbStreamUsage(text('八'.repeat(100)), u);
-    absorbStreamUsage(finalDelta(7667), u);
+    // 7667 on Sonnet 4.5, times the ~1.3 more tokens Claude 5.x counts for the
+    // same text. If the estimate ever exceeds this, clean streams get mis-booked.
+    absorbStreamUsage(finalDelta(9967), u);
     finalizeStreamUsage(u);
-    expect(u.outputTokens).toBe(7667);
+    expect(u.outputTokens).toBe(9967);
     expect(u.outputTokensEstimated).toBe(false);
   });
 

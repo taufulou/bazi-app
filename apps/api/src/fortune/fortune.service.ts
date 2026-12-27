@@ -30,6 +30,7 @@ import { AiGovernorService } from '../ai/ai-governor.service';
 import { QuotaService } from '../ai/quota.service';
 import { readInputSideUsage } from '../ai/stream-usage';
 import { isSelfRefusal } from '../ai/typed-refusals';
+import { claudeThinkingParams, resolveClaudeModel } from '../ai/claude-model';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   FORTUNE_PROMPT_VERSIONS,
@@ -59,6 +60,7 @@ import {
 import {
   FortuneSnapshotHelpers,
   AI_CALL_TIMEOUT_MS,
+  FORTUNE_MAX_OUTPUT_TOKENS,
   REDIS_TTL_SECONDS,
 } from './fortune-snapshot.helpers';
 
@@ -277,7 +279,7 @@ export class FortuneService {
 
     const { systemPrompt, userPrompt } = buildFortuneDailyMessages(daily, chart);
     const client = await this.helpers.ensureClaudeClient();
-    const model = this.helpers.config.get<string>('CLAUDE_MODEL') || 'claude-sonnet-4-5-20250929';
+    const model = resolveClaudeModel(this.helpers.config);
 
     // S2 — refuse BEFORE spending. Cached reads are unaffected; only new
     // generation stops. Throws a typed 503 that the caller's existing
@@ -294,8 +296,8 @@ export class FortuneService {
       response = await client.messages.create(
       {
         model,
-        max_tokens: 2048,
-        temperature: 0.6,
+        max_tokens: FORTUNE_MAX_OUTPUT_TOKENS,
+        ...claudeThinkingParams(model),
         system: systemPrompt,
         messages: [{ role: 'user', content: userPrompt }],
       },
@@ -545,7 +547,7 @@ export class FortuneService {
       flowYear,
     });
     const client = await this.helpers.ensureClaudeClient();
-    const model = this.helpers.config.get<string>('CLAUDE_MODEL') || 'claude-sonnet-4-5-20250929';
+    const model = resolveClaudeModel(this.helpers.config);
 
     // S2 — refuse BEFORE spending. Cached reads are unaffected; only new
     // generation stops. Throws a typed 503 that the caller's existing
@@ -562,8 +564,8 @@ export class FortuneService {
       response = await client.messages.create(
       {
         model,
-        max_tokens: 2048,
-        temperature: 0.6,
+        max_tokens: FORTUNE_MAX_OUTPUT_TOKENS,
+        ...claudeThinkingParams(model),
         system: systemPrompt,
         messages: [{ role: 'user', content: userPrompt }],
       },
@@ -793,7 +795,7 @@ export class FortuneService {
 
     const { systemPrompt, userPrompt } = buildFortuneYearlyMessages(yearly, chart, { year });
     const client = await this.helpers.ensureClaudeClient();
-    const model = this.helpers.config.get<string>('CLAUDE_MODEL') || 'claude-sonnet-4-5-20250929';
+    const model = resolveClaudeModel(this.helpers.config);
 
     // S2 — refuse BEFORE spending. Cached reads are unaffected; only new
     // generation stops. Throws a typed 503 that the caller's existing
@@ -810,8 +812,8 @@ export class FortuneService {
       response = await client.messages.create(
       {
         model,
-        max_tokens: 2048,
-        temperature: 0.6,
+        max_tokens: FORTUNE_MAX_OUTPUT_TOKENS,
+        ...claudeThinkingParams(model),
         system: systemPrompt,
         messages: [{ role: 'user', content: userPrompt }],
       },

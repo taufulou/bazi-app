@@ -412,6 +412,34 @@ describe('ChatStreamService', () => {
   // Successful streaming flow
   // ============================================================
 
+  // Claude 5.x can end a turn with `refusal` (HTTP 200) and no usable text. The
+  // user must get their message back, not a blank reply they paid for.
+  describe('unusable replies are refunded', () => {
+    it.each([
+      ['a refusal with partial text', '根據您的', 'refusal'],
+      ['an empty reply', '', 'end_turn'],
+    ])('%s', async (_name, text, stopReason) => {
+      mockPrisma.user.findUnique.mockResolvedValue({ id: 'u1', clerkUserId: 'c1' });
+      mockPrisma.chatSession.findUnique.mockResolvedValue(makeFreshSession());
+      mockPrisma.chatMessage.create.mockResolvedValue({ id: 'msg-user' });
+      const stream = makeAsyncIterableStream(
+        text ? [{ type: 'content_block_delta', delta: { type: 'text_delta', text } }] : [],
+      );
+      stream.finalMessage.mockResolvedValue({ usage: DEFAULT_FINAL_USAGE, stop_reason: stopReason });
+      mockAnthropicStream.mockReturnValue(stream);
+
+      const res = new MockResponse();
+      await service.streamMessage('c1', 's1', '我的命格如何', undefined, res as never);
+      const events = res.events as Array<{ type: string }>;
+
+      expect(events.map((e) => e.type)).not.toContain('done');
+      expect(events[events.length - 1]).toMatchObject({ type: 'error' });
+      expect(mockPaymentService.refundLastMessage).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.chatMessage.create).toHaveBeenCalledTimes(1); // the user's only
+      expect(mockAiSpend.record).toHaveBeenCalled(); // Anthropic still billed it
+    });
+  });
+
   describe('streaming happy path', () => {
     it('streams text_delta events to client and emits done at the end', async () => {
       mockPrisma.user.findUnique.mockResolvedValue({ id: 'u1', clerkUserId: 'c1' });
@@ -462,7 +490,7 @@ describe('ChatStreamService', () => {
       expect(mockAnthropicStream).toHaveBeenCalledWith(
         expect.objectContaining({
           model: 'claude-sonnet-4-5-20250929',
-          max_tokens: 800,
+          max_tokens: 1200,
           system: expect.arrayContaining([
             expect.objectContaining({
               cache_control: { type: 'ephemeral', ttl: '1h' },

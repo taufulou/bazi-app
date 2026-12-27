@@ -12,6 +12,7 @@ import { ConfigService } from '@nestjs/config';
 import { Response } from 'express';
 import Anthropic from '@anthropic-ai/sdk';
 import { createAnthropicClient } from '../ai/anthropic-client';
+import { claudeThinkingParams, resolveClaudeModel } from '../ai/claude-model';
 import { ChatRole } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
 import { PrismaService } from '../prisma/prisma.service';
@@ -45,7 +46,7 @@ import { ShutdownService } from '../common/shutdown.service';
 // Constants
 // ============================================================
 
-const CHAT_OUTPUT_MAX_TOKENS_LOCAL = 800;
+const CHAT_OUTPUT_MAX_TOKENS_LOCAL = 1200;
 const CHAT_REGROUNDING_TRIGGER_TURN_LOCAL = 4;
 const CHAT_RECENT_MESSAGES_FOR_PROMPT = 10;
 
@@ -106,7 +107,7 @@ const CHAT_CONTEXT_BUILD_BOUND_MS = Math.max(...Object.values(CHAT_CONTEXT_ENGIN
  * the abort is OBSERVED is an abort-path question, budgeted in `ABORT_TAIL_MS`.
  */
 const FIRST_DELTA_BOUND_MS = STREAM_WATCHDOG_MS + WATCHDOG_POLL_MS;
-/** P5b bound: 800 tokens at a degraded 10 tok/s. Normal Sonnet output is 50–80 tok/s → 10–16s. */
+/** P5b bound: 1200 tokens at a degraded 15 tok/s. At 50–80 tok/s a full-length reply takes 15–24s. */
 const STREAM_BODY_BOUND_MS = 80_000;
 /**
  * From the moment the lock is REQUESTED to the end of the Anthropic stream.
@@ -118,10 +119,10 @@ const STREAM_BODY_BOUND_MS = 80_000;
 export const CHAT_STREAM_DEADLINE_MS =
   CHAT_CONTEXT_BUILD_BOUND_MS + FIRST_DELTA_BOUND_MS + STREAM_BODY_BOUND_MS; // 205_000
 /**
- * Pre-check floor: a normal turn needs ≤ 3s to first delta + ≤ 16s body, so
+ * Pre-check floor: a normal turn needs ≤ 3s to first delta + ≤ 24s body, so
  * 30s leaves no cushion for a slow first token or a single SDK retry. A stream
  * started with less than this is one hiccup from being cut — and the first
- * turn's ~30k-token cache WRITE (1h TTL, 2× rate: ~$0.18) would be spent on a
+ * turn's ~30k-token cache WRITE (1h TTL, 2× rate: ~$0.16) would be spent on a
  * cut stream, recovered only if the user retries within the hour.
  */
 const MIN_STREAM_BUDGET_MS = 30_000;
@@ -284,7 +285,7 @@ export class ChatStreamService {
     // Sonnet 4.6 after eval showed dramatic accuracy improvement (judge
     // fail rate 39.6% → 11.3%). Identical pricing. See chat.service.ts
     // line 57 for matching change.
-    this.model = this.config.get<string>('CLAUDE_MODEL') || 'claude-sonnet-4-6';
+    this.model = resolveClaudeModel(this.config);
   }
 
   /**
@@ -875,6 +876,7 @@ export class ChatStreamService {
         {
           model: this.model,
           max_tokens: CHAT_OUTPUT_MAX_TOKENS_LOCAL,
+          ...claudeThinkingParams(this.model),
           system: [
             {
               type: 'text',
@@ -917,6 +919,12 @@ export class ChatStreamService {
       // Clean completion — prefer the authoritative final numbers. The
       // `finally` does the recording either way.
       mergeFinalUsage(streamUsage, finalMessage.usage);
+      // Claude 5.x can end a turn with `refusal` (HTTP 200) and little or no
+      // text. Without this the user is charged for a blank or half reply; thrown
+      // here, it takes the ordinary failure route and is refunded.
+      if (finalMessage.stop_reason === 'refusal' || !assistantBuffer.trim()) {
+        throw new Error(`unusable reply (stop_reason=${finalMessage.stop_reason})`);
+      }
     } catch (err) {
       aiCallError = err;
       clearInterval(watchdogTimer);

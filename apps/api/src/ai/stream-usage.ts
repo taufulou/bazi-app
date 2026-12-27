@@ -76,21 +76,25 @@ export const emptyStreamUsage = (): StreamUsage => ({
  *
  * Calibrated against a real completed LIFETIME generation (2026-09-02):
  * `outTok: 7667` for a 15-section Traditional Chinese reading of roughly 11.5k
- * characters — about 1.5 chars per token. English runs nearer 4, so this
- * OVER-estimates a latin-heavy response.
+ * characters — about 1.5 chars per token on Sonnet 4.5. Claude 5.x counts ~30%
+ * more tokens for the same text, i.e. ~1.15. ⚠️ Set slightly ABOVE that on purpose:
+ * `finalizeStreamUsage` takes max(observed, estimate), so a value below the true
+ * ratio would replace the API's exact count on every stream that finished
+ * cleanly. Re-measure on a real 5.5 call (`outputTextChars` / `outputTokens`).
+ * English runs nearer 4, so this OVER-estimates a latin-heavy response.
  *
  * ⚠️ That direction is deliberate. This number feeds a SPEND CAP, where
  * under-counting is the dangerous error (a blind breaker during exactly the
  * runaway it exists to stop) and over-counting merely trips it early. Combined
- * with `Math.ceil` and the `max(observed, estimate)` rule below, the bias is
- * mildly upward on purpose.
+ * with `Math.ceil` and the `max(observed, estimate)` rule below, an aborted
+ * stream is booked at worst ~10% low, never as zero.
  *
  * ⚠️ It is an ESTIMATE and is flagged as one (`outputTokensEstimated`), which
  * is what makes it auditable: `outputTextChars` is recorded on completed
  * streams too, so the true ratio can be recomputed from real traffic and this
  * constant re-tuned rather than trusted forever.
  */
-export const CHARS_PER_OUTPUT_TOKEN = 1.5;
+export const CHARS_PER_OUTPUT_TOKEN = 1.3;
 
 export function estimateOutputTokensFromChars(chars: number): number {
   if (!Number.isFinite(chars) || chars <= 0) return 0;

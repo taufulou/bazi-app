@@ -12,6 +12,7 @@ import {
 import type { ChatContext } from './chat-context.service';
 import { AiSpendService } from '../ai/ai-spend.service';
 import { isSelfRefusal } from '../ai/typed-refusals';
+import { DEFAULT_CLAUDE_JUDGE_MODEL, claudeThinkingParams } from '../ai/claude-model';
 
 /**
  * Tier C output safety-net — maps a cross-sell target key to the reading's
@@ -100,7 +101,7 @@ export class ChatValidatorsService {
     const apiKey = this.config.get<string>('ANTHROPIC_API_KEY') || 'placeholder';
     this.judgeAnthropic = createAnthropicClient({ apiKey });
     this.judgeModel = this.config.get<string>('CLAUDE_HAIKU_MODEL')
-      || 'claude-haiku-4-5-20251001';
+      || DEFAULT_CLAUDE_JUDGE_MODEL;
     // 5% sample by default in prod; 100% in CI/eval contexts
     this.judgeSampleRate = parseFloat(
       this.config.get<string>('CHAT_LLM_JUDGE_SAMPLE_RATE') || '0.05',
@@ -450,7 +451,8 @@ ${safeAssistantResponse}
       const response = await this.judgeAnthropic.messages.create(
         {
           model: this.judgeModel,
-          max_tokens: 200,
+          max_tokens: 300,
+          ...claudeThinkingParams(this.judgeModel),
           messages: [{ role: 'user', content: judgePrompt }],
         },
         { timeout: 30_000 },
