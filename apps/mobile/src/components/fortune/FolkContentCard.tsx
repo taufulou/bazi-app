@@ -5,6 +5,7 @@ import { useZh } from '../../lib/language';
 import type { DailyFortuneResponse } from '../../lib/fortune-api';
 
 type FolkContent = DailyFortuneResponse['engineOutput']['folkContent'];
+import type { DayWord } from './labels';
 
 /** One slot in the folk grid: icon → label → value → note. */
 function FolkCard({
@@ -50,7 +51,14 @@ function FolkCard({
  * Every slot except 財運位 is nullable — the engine omits them when 用神 can't be
  * resolved — so each renders conditionally, exactly like web.
  */
-export default function FolkContentCard({ folkContent }: { folkContent: FolkContent }) {
+export default function FolkContentCard({
+  folkContent,
+  dayWord = '今日',
+}: {
+  folkContent: FolkContent;
+  /** 「今日」, or 「當日」 when the date shown isn't today (`dayWordFor`). */
+  dayWord?: DayWord;
+}) {
   const zh = useZh();
 
   // Defensive guard mirroring web: dev-mode HMR transients can pass undefined and
@@ -99,7 +107,7 @@ export default function FolkContentCard({ folkContent }: { folkContent: FolkCont
         {luckyFoodFavor ? (
           <FolkCard
             Icon={Leaf}
-            label={zh('今日宜食')}
+            label={zh(`${dayWord}宜食`)}
             value={zh(luckyFoodFavor.category)}
             note={zh(`例：${luckyFoodFavor.examples.join('、')}`)}
           />
@@ -109,7 +117,7 @@ export default function FolkContentCard({ folkContent }: { folkContent: FolkCont
         {luckyFoodAvoid ? (
           <FolkCard
             Icon={Ban}
-            label={zh('今日忌食')}
+            label={zh(`${dayWord}忌食`)}
             value={zh(luckyFoodAvoid.category)}
             note={zh(luckyFoodAvoid.reason)}
           />
@@ -117,7 +125,7 @@ export default function FolkContentCard({ folkContent }: { folkContent: FolkCont
 
         {/* 6. 今日吉時 — keys on day_branch only (協紀辨方書 卷十 青龍訣) */}
         {auspiciousHours.length > 0 ? (
-          <FolkCard Icon={Clock} label={zh('今日吉時')} note={zh('協紀辨方書 卷十 黃道時辰')} wide>
+          <FolkCard Icon={Clock} label={zh(`${dayWord}吉時`)} note={zh('協紀辨方書 卷十 黃道時辰')} wide>
             <View style={styles.hourChips}>
               {auspiciousHours.map((h) => (
                 <Text key={h.branch} style={styles.hourChip}>

@@ -29,7 +29,7 @@ import type {
 } from '../../lib/fortune-api';
 import HeadlinerAnchorLine from './HeadlinerAnchorLine';
 import { DIM_META } from './dimensions';
-import { dimTierFromScore } from './labels';
+import { dimTierFromScore, withDayWord, type DayWord } from './labels';
 import { parseBoldSegments } from './markdown';
 import { useZh } from '../LanguageContext';
 import styles from './NarrativeCard.module.css';
@@ -66,6 +66,8 @@ interface Props {
    *  renders in fixed canonical order regardless (per DIM_META + overview/advice
    *  positions). Plan v2 H5. */
   streamedSections?: Partial<DailyFortuneNarrative>;
+  /** 「今日」, or 「當日」 when the date shown isn't today (`dayWordFor`). */
+  dayWord?: DayWord;
 }
 
 /** Per-dim takeaway field key on the narrative (e.g. 'daily_romance_takeaway') */
@@ -99,13 +101,17 @@ function RichText({ text }: { text: string }) {
 }
 
 export default function NarrativeCard({
-  narrative,
-  dimensions,
+  narrative: rawNarrative,
+  dimensions: rawDimensions,
   headlinerSignals,
   renderAfterDimension,
   loading = false,
-  streamedSections,
+  streamedSections: rawStreamed,
+  dayWord = '今日',
 }: Props) {
+  const narrative = withDayWord(rawNarrative, dayWord);
+  const dimensions = withDayWord(rawDimensions, dayWord);
+  const streamedSections = withDayWord(rawStreamed, dayWord);
   // Phase Fortune Streaming: when full narrative is null but we have ANY
   // streamedSections, render in HYBRID mode — per-section content where
   // available, skeleton where pending. Layout reservation (skeletons hold
@@ -119,7 +125,7 @@ export default function NarrativeCard({
   // (When sections start arriving via streaming, we transition to hybrid
   // mode automatically via `hasStreamed`.)
   if (!narrative && !hasStreamed && loading) {
-    return <NarrativeSkeleton dimensions={dimensions} headlinerSignals={headlinerSignals} />;
+    return <NarrativeSkeleton dimensions={dimensions} headlinerSignals={headlinerSignals} dayWord={dayWord} />;
   }
 
   if (!narrative && !hasStreamed) {
@@ -128,7 +134,7 @@ export default function NarrativeCard({
         <p className={styles.fallbackLead}>
           AI 文字解讀暫時無法產生，可能因命理師服務忙線。以下為命局層級的結構化訊號可供參考，稍後再回來即可看到完整解讀：
         </p>
-        <SignalsList dimensions={dimensions} />
+        <SignalsList dimensions={dimensions} dayWord={dayWord} />
       </div>
     );
   }
@@ -166,7 +172,7 @@ export default function NarrativeCard({
     >
       {/* Hero overview — white card bg (S2.E) */}
       <div className={styles.hero}>
-        <h3 className={styles.heroTitle}>今日整體</h3>
+        <h3 className={styles.heroTitle}>{dayWord}整體</h3>
         {/* Option 2.5 UI layer — pre-narrative anchor chip line */}
         {headlinerSignals && headlinerSignals.chartContext.length > 0 && (
           <HeadlinerAnchorLine
@@ -186,7 +192,7 @@ export default function NarrativeCard({
           </div>
         )}
         {!overview && (
-          <div className={styles.skeletonHint}>AI 命理師正在為您解讀今日命盤…</div>
+          <div className={styles.skeletonHint}>AI 命理師正在為您解讀{dayWord}命盤…</div>
         )}
       </div>
 
@@ -265,7 +271,7 @@ export default function NarrativeCard({
         <div className={styles.adviceCol} data-kind="canTry">
           <h4 className={styles.adviceTitle}>
             <CircleCheck size={18} strokeWidth={2} aria-hidden="true" />
-            <span>今日可試試</span>
+            <span>{dayWord}可試試</span>
           </h4>
           {advice ? (
             <div className={styles.adviceList} role="list">
@@ -286,7 +292,7 @@ export default function NarrativeCard({
         <div className={styles.adviceCol} data-kind="shouldHold">
           <h4 className={styles.adviceTitle}>
             <CircleSlash size={18} strokeWidth={2} aria-hidden="true" />
-            <span>今日宜緩</span>
+            <span>{dayWord}宜緩</span>
           </h4>
           {advice ? (
             <div className={styles.adviceList} role="list">
@@ -310,7 +316,7 @@ export default function NarrativeCard({
           Plan v2 H4: rendered in BOTH full + hybrid modes so disclaimer
           Y position never shifts when sections arrive (≤8px delta gate). */}
       <p className={styles.disclaimer}>
-        ※ 今日運勢為「軟提示」— 主要受您命格、大運、流年的長期結構影響，每日只是觸發點。建議搭配其他層級綜合參考。
+        ※ {dayWord}運勢為「軟提示」— 主要受您命格、大運、流年的長期結構影響，每日只是觸發點。建議搭配其他層級綜合參考。
       </p>
     </section>
   );
@@ -328,7 +334,9 @@ export default function NarrativeCard({
 function NarrativeSkeleton({
   dimensions,
   headlinerSignals,
+  dayWord,
 }: {
+  dayWord: DayWord;
   dimensions: Record<FortuneDimKey, FortuneDimension>;
   headlinerSignals?: { chartContext: HeadlinerAnchor[]; triggers: HeadlinerAnchor[] };
 }) {
@@ -336,7 +344,7 @@ function NarrativeSkeleton({
     <section className={styles.wrap} aria-busy="true" aria-label="AI 解讀載入中">
       {/* Hero overview skeleton — keep heading + chip line visible (engine data) */}
       <div className={styles.hero}>
-        <h3 className={styles.heroTitle}>今日整體</h3>
+        <h3 className={styles.heroTitle}>{dayWord}整體</h3>
         {headlinerSignals && headlinerSignals.chartContext.length > 0 && (
           <HeadlinerAnchorLine
             chartContext={headlinerSignals.chartContext}
@@ -348,7 +356,7 @@ function NarrativeSkeleton({
           <div className={styles.skeletonLine} style={{ width: '88%' }} />
           <div className={styles.skeletonLine} style={{ width: '70%' }} />
         </div>
-        <div className={styles.skeletonHint}>AI 命理師正在為您解讀今日命盤…</div>
+        <div className={styles.skeletonHint}>AI 命理師正在為您解讀{dayWord}命盤…</div>
       </div>
 
       {/* 5 dim skeleton cards — show dim header + score (engine), placeholder body */}
@@ -404,7 +412,7 @@ function NarrativeSkeleton({
         <div className={styles.adviceCol} data-kind="canTry">
           <h4 className={styles.adviceTitle}>
             <CircleCheck size={18} strokeWidth={2} aria-hidden="true" />
-            <span>今日可試試</span>
+            <span>{dayWord}可試試</span>
           </h4>
           <div className={styles.skeletonProse}>
             <div className={styles.skeletonLine} style={{ width: '84%' }} />
@@ -414,7 +422,7 @@ function NarrativeSkeleton({
         <div className={styles.adviceCol} data-kind="shouldHold">
           <h4 className={styles.adviceTitle}>
             <CircleSlash size={18} strokeWidth={2} aria-hidden="true" />
-            <span>今日宜緩</span>
+            <span>{dayWord}宜緩</span>
           </h4>
           <div className={styles.skeletonProse}>
             <div className={styles.skeletonLine} style={{ width: '80%' }} />
@@ -427,7 +435,7 @@ function NarrativeSkeleton({
           layout doesn't jump ~36px when the real narrative arrives. Static
           text, no skeleton styling needed (same content as main render). */}
       <p className={styles.disclaimer}>
-        ※ 今日運勢為「軟提示」— 主要受您命格、大運、流年的長期結構影響，每日只是觸發點。建議搭配其他層級綜合參考。
+        ※ {dayWord}運勢為「軟提示」— 主要受您命格、大運、流年的長期結構影響，每日只是觸發點。建議搭配其他層級綜合參考。
       </p>
     </section>
   );
@@ -439,7 +447,9 @@ function NarrativeSkeleton({
 
 function SignalsList({
   dimensions,
+  dayWord,
 }: {
+  dayWord: DayWord;
   dimensions: Record<'romance' | 'career' | 'finance' | 'travel' | 'health', FortuneDimension>;
 }) {
   return (
@@ -461,7 +471,7 @@ function SignalsList({
                 ))}
               </ul>
             ) : (
-              <p className={styles.signalsEmpty}>今日該維度平穩，無特別動向</p>
+              <p className={styles.signalsEmpty}>{dayWord}該維度平穩，無特別動向</p>
             )}
           </article>
         );

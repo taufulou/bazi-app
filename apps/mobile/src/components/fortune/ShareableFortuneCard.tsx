@@ -15,11 +15,13 @@ import Svg, { Circle } from 'react-native-svg';
 import QRCode from 'react-native-qrcode-svg';
 import { colors, fonts, fontSize, spacing, radius } from '../../theme';
 import type { DailyFortuneResponse } from '../../lib/fortune-api';
-import { formatFortuneDate, friendlyExplanationFromLabel, ringTierFromLabel } from './labels';
+import { formatFortuneDate, friendlyExplanationFromLabel, ringTierFromLabel, withDayWord, type DayWord } from './labels';
 import { SITE_HOST, SITE_URL } from '../../lib/links';
 
 interface Props {
   data: DailyFortuneResponse;
+  /** 「今日」, or 「當日」 when the date shown isn't today (`dayWordFor`). */
+  dayWord?: DayWord;
 }
 
 const RING_RADIUS = 58;
@@ -29,7 +31,7 @@ const RING_CENTER = RING_SIZE / 2;
 // Our domain (1C item 3) — the QR code and the printed host both come from links.ts.
 const SHARE_URL = SITE_URL;
 
-const ShareableFortuneCard = forwardRef<View, Props>(function ShareableFortuneCard({ data }, ref) {
+const ShareableFortuneCard = forwardRef<View, Props>(function ShareableFortuneCard({ data, dayWord = '今日' }, ref) {
   const { engineOutput, narrative, date } = data;
   const { auspiciousness, energyScore, dayGanZhi, dayTenGod, folkContent } = engineOutput;
   const clamped = Math.max(0, Math.min(100, energyScore));
@@ -37,7 +39,7 @@ const ShareableFortuneCard = forwardRef<View, Props>(function ShareableFortuneCa
   const tierColor = ringTierFromLabel(auspiciousness) === 'positive' ? colors.success : colors.gold;
   const { dateLine } = formatFortuneDate(date);
   const friendly = friendlyExplanationFromLabel(auspiciousness);
-  const takeaway = narrative?.daily_advice?.canTry?.[0] ?? '';
+  const takeaway = withDayWord(narrative?.daily_advice?.canTry?.[0] ?? '', dayWord);
 
   const luckyColor = folkContent?.luckyColor
     ? [folkContent.luckyColor.primary, folkContent.luckyColor.secondary].filter(Boolean).join('／')
@@ -108,7 +110,7 @@ const ShareableFortuneCard = forwardRef<View, Props>(function ShareableFortuneCa
           ) : null}
           {luckyFood ? (
             <View style={styles.folkSlot}>
-              <Text style={styles.folkLabel}>🍃 今日宜食</Text>
+              <Text style={styles.folkLabel}>🍃 {dayWord}宜食</Text>
               <Text style={styles.folkValue}>{luckyFood}</Text>
             </View>
           ) : null}

@@ -50,6 +50,7 @@ import ChatDrawer from '../../components/chat/ChatDrawer';
 import ChatFloatingButton from '../../components/chat/ChatFloatingButton';
 import InlineAskCard from '../../components/chat/InlineAskCard';
 import type { FortuneDimKey } from '../../components/fortune/NarrativeCard';
+import { dayWordFor, type DayWord } from '../../components/fortune/labels';
 // Phase 2 月運 (L5) — monthly components
 import MonthNavigator from '../../components/fortune/MonthNavigator';
 import MonthlyEnergyRing from '../../components/fortune/MonthlyEnergyRing';
@@ -900,10 +901,12 @@ function SuccessView({
   onOpenChatGeneral,
 }: SuccessViewProps) {
   const { engineOutput, narrative } = data;
+  const dayWord = dayWordFor(data.date, resolveBaziToday());
 
   return (
     <>
       <EnergyScoreRing
+        dayWord={dayWord}
         label={engineOutput.auspiciousness}
         score={engineOutput.energyScore}
         date={data.date}
@@ -928,6 +931,7 @@ function SuccessView({
       )}
 
       <NarrativeCard
+        dayWord={dayWord}
         narrative={narrative}
         dimensions={engineOutput.dimensions}
         headlinerSignals={engineOutput.headlinerSignals}
@@ -951,11 +955,12 @@ function SuccessView({
       <FortuneSampleQuestions
         onAsk={onAskGeneral}
         onOpenChat={onOpenChatGeneral}
+        dayWord={dayWord}
       />
 
       <SectionDivider />
 
-      <FolkContentCard folkContent={engineOutput.folkContent} />
+      <FolkContentCard folkContent={engineOutput.folkContent} dayWord={dayWord} />
 
       {/* Phase 1.5 — ShareFortuneButton replaces the old SharePlaceholder.
           Lazy-mounts ShareableFortuneCard on first hover/touch/click. */}
@@ -965,7 +970,7 @@ function SuccessView({
           filename: fortuneShareFilename(data.date),
           shareText: `${data.date} 我的命理日運 — ${data.engineOutput.auspiciousness}`,
         }}
-        idleLabel="分享今日運勢"
+        idleLabel={`分享${dayWord}運勢`}
         cardRef={shareCardRef}
         shareCardArmed={shareCardArmed}
         onArmShareCard={onArmShareCard}
@@ -977,7 +982,7 @@ function SuccessView({
           1200x1600 fixed-pixel container for html2canvas capture. */}
       {shareCardArmed && qrDataUrl && (
         <div className={styles.shareCardOffscreen} aria-hidden="true">
-          <ShareableFortuneCard ref={shareCardRef} data={data} qrDataUrl={qrDataUrl} />
+          <ShareableFortuneCard ref={shareCardRef} data={data} qrDataUrl={qrDataUrl} dayWord={dayWord} />
         </div>
       )}
 
@@ -996,8 +1001,10 @@ function SuccessView({
 
 function FolkContentCard({
   folkContent,
+  dayWord,
 }: {
   folkContent: DailyFortuneResponse['engineOutput']['folkContent'];
+  dayWord: DayWord;
 }) {
   // Defensive guard — Phase 1.5.z browser test §H1 fix (LOW): Next.js HMR
   // transients between old/new component signature occasionally pass an
@@ -1056,7 +1063,7 @@ function FolkContentCard({
         {luckyFoodFavor && (
           <div className={styles.folkCard}>
             <div className={styles.folkIcon}>🍃</div>
-            <div className={styles.folkLabel}>今日宜食</div>
+            <div className={styles.folkLabel}>{dayWord}宜食</div>
             <div className={styles.folkValue}>{luckyFoodFavor.category}</div>
             <div className={styles.folkNote}>例：{luckyFoodFavor.examples.join('、')}</div>
           </div>
@@ -1066,7 +1073,7 @@ function FolkContentCard({
         {luckyFoodAvoid && (
           <div className={styles.folkCard}>
             <div className={styles.folkIcon}>🚫</div>
-            <div className={styles.folkLabel}>今日忌食</div>
+            <div className={styles.folkLabel}>{dayWord}忌食</div>
             <div className={styles.folkValue}>{luckyFoodAvoid.category}</div>
             <div className={styles.folkNote}>{luckyFoodAvoid.reason}</div>
           </div>
@@ -1076,7 +1083,7 @@ function FolkContentCard({
         {auspiciousHours.length > 0 && (
           <div className={`${styles.folkCard} ${styles.folkCardWide}`}>
             <div className={styles.folkIcon}>🕘</div>
-            <div className={styles.folkLabel}>今日吉時</div>
+            <div className={styles.folkLabel}>{dayWord}吉時</div>
             <div className={styles.folkHoursChips}>
               {auspiciousHours.map((h) => (
                 <span key={h.branch} className={styles.folkHourChip}>

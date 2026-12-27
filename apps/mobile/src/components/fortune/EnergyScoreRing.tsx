@@ -11,7 +11,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { colors, fonts, fontSize, spacing, text as T } from '../../theme';
 import { useZh } from '../../lib/language';
-import { formatFortuneDate, friendlyExplanationFromLabel, ringTierFromLabel } from './labels';
+import { formatFortuneDate, friendlyExplanationFromLabel, ringTierFromLabel, type DayWord } from './labels';
 
 interface Props {
   label: string;
@@ -22,6 +22,8 @@ interface Props {
   /** Hide the big date line (keep the 干支·十神 sub-line) — used on the fortune
    *  page where the PeriodNavigator chip already shows the date. */
   hideDateLine?: boolean;
+  /** 「今日」, or 「當日」 when the date shown isn't today (`dayWordFor`). */
+  dayWord?: DayWord;
 }
 
 const RING_RADIUS = 65;
@@ -29,7 +31,7 @@ const RING_CIRC = 2 * Math.PI * RING_RADIUS;
 const RING_SIZE = 150;
 const RING_CENTER = RING_SIZE / 2;
 
-export default function EnergyScoreRing({ label, score, date, dayGanZhi, dayTenGod, hideDateLine }: Props) {
+export default function EnergyScoreRing({ label, score, date, dayGanZhi, dayTenGod, hideDateLine, dayWord = '今日' }: Props) {
   const zh = useZh();
   const clamped = Math.max(0, Math.min(100, score));
   const offset = RING_CIRC * (1 - clamped / 100);
@@ -72,7 +74,7 @@ export default function EnergyScoreRing({ label, score, date, dayGanZhi, dayTenG
             transform={`rotate(-90 ${RING_CENTER} ${RING_CENTER})`}
           />
         </Svg>
-        <View style={styles.scoreText} accessibilityLabel={zh(`今日能量指數 ${clamped} 分`)}>
+        <View style={styles.scoreText} accessibilityLabel={zh(`${dayWord}能量指數 ${clamped} 分`)}>
           <Text style={styles.scoreNumber} numberOfLines={1}>{clamped}</Text>
           <Text style={styles.scoreUnit} numberOfLines={1}>{zh('能量')}</Text>
         </View>

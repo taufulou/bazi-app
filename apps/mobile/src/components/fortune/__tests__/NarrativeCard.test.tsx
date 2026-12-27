@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react-native';
 import NarrativeCard from '../NarrativeCard';
+import { dayWordFor, withDayWord } from '../labels';
 import type { DailyFortuneNarrative, FortuneDimension } from '../../../lib/fortune-api';
 
 const dims: Record<'romance' | 'career' | 'finance' | 'travel' | 'health', FortuneDimension> = {
@@ -57,5 +58,31 @@ describe('NarrativeCard — 4 render states', () => {
     );
     expect(screen.getByText('串流中的今日總覽')).toBeTruthy();
     expect(screen.getByText('串流事業段落')).toBeTruthy();
+  });
+});
+
+describe('NarrativeCard — a date that is not today', () => {
+  it('dayWordFor: 今日 only for today itself', () => {
+    expect(dayWordFor('2026-12-27', '2026-12-27')).toBe('今日');
+    expect(dayWordFor('2026-12-28', '2026-12-27')).toBe('當日');
+    expect(dayWordFor('2026-12-26', '2026-12-27')).toBe('當日');
+  });
+
+  it.each([
+    ['skeleton', { narrative: null, loading: true }],
+    ['full text', { narrative: { ...narrative, daily_career: '今天宜**今日**推進' }, loading: false }],
+    ['streaming', { narrative: null, streamedSections: { daily_overview: '今日整體平穩' } }],
+    ['fallback', { narrative: null, loading: false }],
+  ])('%s: nothing on the card says 今日 or 今天', async (_name, props) => {
+    const withSignal = { ...dims, travel: { ...dims.travel, signals: [{ type: 'yima', narrative: '今日逢驛馬' }] } };
+    await render(<NarrativeCard {...props} dimensions={withSignal} dayWord="當日" />);
+    expect(screen.getAllByText(/當日/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/今日|今天/)).toBeNull();
+  });
+
+  it('withDayWord leaves the text alone when it is today', () => {
+    expect(withDayWord({ a: ['今日平穩'] }, '今日')).toEqual({ a: ['今日平穩'] });
+    expect(withDayWord(null, '當日')).toBeNull();
+    expect(withDayWord(undefined, '當日')).toBeUndefined();
   });
 });

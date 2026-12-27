@@ -16,7 +16,7 @@ import type { DailyFortuneNarrative, FortuneDimension, HeadlinerAnchor } from '.
 import { colors, fonts, fontSize, spacing, radius, rhythm, surfaces, text as T } from '../../theme';
 import { useZh } from '../../lib/language';
 import { DIM_META, type DimKey } from './dimensions';
-import { dimTierFromScore, type DimTier } from './labels';
+import { dimTierFromScore, withDayWord, type DayWord, type DimTier } from './labels';
 import { parseBoldSegments } from './markdown';
 
 export type FortuneDimKey = DimKey;
@@ -29,6 +29,8 @@ interface Props {
   loading?: boolean;
   /** Per-section provisional content from `section_complete` SSE events. */
   streamedSections?: Partial<DailyFortuneNarrative>;
+  /** 「今日」, or 「當日」 when the date shown isn't today (`dayWordFor`). */
+  dayWord?: DayWord;
 }
 
 type TakeawayKey =
@@ -55,8 +57,8 @@ function dimTierColorText(t: DimTier): string {
   return colors.errorText;
 }
 
-const DISCLAIMER =
-  '※ 今日運勢為「軟提示」— 主要受您命格、大運、流年的長期結構影響，每日只是觸發點。建議搭配其他層級綜合參考。';
+const disclaimerFor = (dayWord: DayWord) =>
+  `※ ${dayWord}運勢為「軟提示」— 主要受您命格、大運、流年的長期結構影響，每日只是觸發點。建議搭配其他層級綜合參考。`;
 
 /** Render **markdown bold** into <Text> with bold spans (no dangerouslySetInnerHTML). */
 function RichText({ text, style }: { text: string; style?: object }) {
@@ -112,18 +114,22 @@ function HeadlinerChips({
 }
 
 export default function NarrativeCard({
-  narrative,
-  dimensions,
+  narrative: rawNarrative,
+  dimensions: rawDimensions,
   headlinerSignals,
   loading = false,
-  streamedSections,
+  streamedSections: rawStreamed,
+  dayWord = '今日',
 }: Props) {
+  const narrative = withDayWord(rawNarrative, dayWord);
+  const dimensions = withDayWord(rawDimensions, dayWord);
+  const streamedSections = withDayWord(rawStreamed, dayWord);
   const zh = useZh();
   const hasStreamed = !narrative && !!streamedSections && Object.keys(streamedSections).length > 0;
 
   // Full shimmer skeleton — nothing yet + loading.
   if (!narrative && !hasStreamed && loading) {
-    return <NarrativeSkeleton dimensions={dimensions} headlinerSignals={headlinerSignals} />;
+    return <NarrativeSkeleton dimensions={dimensions} headlinerSignals={headlinerSignals} dayWord={dayWord} />;
   }
 
   // AI failed (not loading, nothing streamed) — deterministic signals fallback.
@@ -135,7 +141,7 @@ export default function NarrativeCard({
             'AI 文字解讀暫時無法產生，可能因命理師服務忙線。以下為命局層級的結構化訊號可供參考，稍後再回來即可看到完整解讀：',
           )}
         </Text>
-        <SignalsList dimensions={dimensions} />
+        <SignalsList dimensions={dimensions} dayWord={dayWord} />
       </View>
     );
   }
@@ -158,7 +164,7 @@ export default function NarrativeCard({
     <View style={styles.wrap}>
       {/* Hero */}
       <View style={styles.hero}>
-        <Text style={styles.heroTitle}>{zh('今日整體')}</Text>
+        <Text style={styles.heroTitle}>{zh(`${dayWord}整體`)}</Text>
         {headlinerSignals && headlinerSignals.chartContext.length > 0 && (
           <HeadlinerChips chartContext={headlinerSignals.chartContext} triggers={headlinerSignals.triggers} />
         )}
@@ -167,7 +173,7 @@ export default function NarrativeCard({
         ) : (
           <>
             <SkeletonLines widths={['92%', '88%', '70%']} />
-            <Text style={styles.skeletonHint}>{zh('AI 命理師正在為您解讀今日命盤…')}</Text>
+            <Text style={styles.skeletonHint}>{zh(`AI 命理師正在為您解讀${dayWord}命盤…`)}</Text>
           </>
         )}
       </View>
@@ -212,7 +218,7 @@ export default function NarrativeCard({
         <View style={styles.adviceCol}>
           <View style={styles.adviceTitleRow}>
             <CircleCheck size={18} strokeWidth={2} color={colors.success} />
-            <Text style={styles.adviceTitle}>{zh('今日可試試')}</Text>
+            <Text style={styles.adviceTitle}>{zh(`${dayWord}可試試`)}</Text>
           </View>
           {advice ? (
             (advice.canTry || []).map((item, i) => (
@@ -228,7 +234,7 @@ export default function NarrativeCard({
         <View style={styles.adviceCol}>
           <View style={styles.adviceTitleRow}>
             <CircleSlash size={18} strokeWidth={2} color={colors.orange} />
-            <Text style={styles.adviceTitle}>{zh('今日宜緩')}</Text>
+            <Text style={styles.adviceTitle}>{zh(`${dayWord}宜緩`)}</Text>
           </View>
           {advice ? (
             (advice.shouldHold || []).map((item, i) => (
@@ -243,7 +249,7 @@ export default function NarrativeCard({
         </View>
       </View>
 
-      <Text style={styles.disclaimer}>{zh(DISCLAIMER)}</Text>
+      <Text style={styles.disclaimer}>{zh(disclaimerFor(dayWord))}</Text>
     </View>
   );
 }
@@ -251,7 +257,9 @@ export default function NarrativeCard({
 function NarrativeSkeleton({
   dimensions,
   headlinerSignals,
+  dayWord,
 }: {
+  dayWord: DayWord;
   dimensions: Record<FortuneDimKey, FortuneDimension>;
   headlinerSignals?: { chartContext: HeadlinerAnchor[]; triggers: HeadlinerAnchor[] };
 }) {
@@ -259,12 +267,12 @@ function NarrativeSkeleton({
   return (
     <View style={styles.wrap}>
       <View style={styles.hero}>
-        <Text style={styles.heroTitle}>{zh('今日整體')}</Text>
+        <Text style={styles.heroTitle}>{zh(`${dayWord}整體`)}</Text>
         {headlinerSignals && headlinerSignals.chartContext.length > 0 && (
           <HeadlinerChips chartContext={headlinerSignals.chartContext} triggers={headlinerSignals.triggers} />
         )}
         <SkeletonLines widths={['92%', '88%', '70%']} />
-        <Text style={styles.skeletonHint}>{zh('AI 命理師正在為您解讀今日命盤…')}</Text>
+        <Text style={styles.skeletonHint}>{zh(`AI 命理師正在為您解讀${dayWord}命盤…`)}</Text>
       </View>
       <View style={styles.dims}>
         {DIM_META.map((m) => {
@@ -290,12 +298,12 @@ function NarrativeSkeleton({
           );
         })}
       </View>
-      <Text style={styles.disclaimer}>{zh(DISCLAIMER)}</Text>
+      <Text style={styles.disclaimer}>{zh(disclaimerFor(dayWord))}</Text>
     </View>
   );
 }
 
-function SignalsList({ dimensions }: { dimensions: Record<DimKey, FortuneDimension> }) {
+function SignalsList({ dimensions, dayWord }: { dimensions: Record<DimKey, FortuneDimension>; dayWord: DayWord }) {
   const zh = useZh();
   return (
     <View style={{ gap: spacing.md }}>
@@ -316,7 +324,7 @@ function SignalsList({ dimensions }: { dimensions: Record<DimKey, FortuneDimensi
                 </Text>
               ))
             ) : (
-              <Text style={styles.signalsEmpty}>{zh('今日該維度平穩，無特別動向')}</Text>
+              <Text style={styles.signalsEmpty}>{zh(`${dayWord}該維度平穩，無特別動向`)}</Text>
             )}
           </View>
         );

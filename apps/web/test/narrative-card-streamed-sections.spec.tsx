@@ -34,6 +34,7 @@ jest.mock('lucide-react', () => {
 
 import { render, screen } from '@testing-library/react';
 import NarrativeCard from '../app/components/fortune/NarrativeCard';
+import { dayWordFor } from '../app/components/fortune/labels';
 import type { DailyFortuneNarrative, FortuneDimension } from '../app/lib/fortune-api';
 
 // ============================================================
@@ -285,5 +286,25 @@ describe('NarrativeCard streamedSections', () => {
       );
       expect(screen.getByText(/今日運勢為「軟提示」/)).toBeInTheDocument();
     });
+  });
+});
+
+describe('NarrativeCard — a date that is not today', () => {
+  it('dayWordFor: 今日 only for today itself', () => {
+    expect(dayWordFor('2026-12-27', '2026-12-27')).toBe('今日');
+    expect(dayWordFor('2026-12-28', '2026-12-27')).toBe('當日');
+    expect(dayWordFor('2026-12-26', '2026-12-27')).toBe('當日');
+  });
+
+  it.each([
+    ['skeleton', { narrative: null, loading: true }],
+    ['full text', { narrative: { ...FULL_NARRATIVE, daily_career: '今天宜**今日**推進' }, loading: false }],
+    ['streaming', { narrative: null, streamedSections: { daily_overview: '今日整體平穩' } }],
+    ['fallback', { narrative: null, loading: false }],
+  ])('%s: nothing on the card says 今日 or 今天', (_name, props) => {
+    const dims = { ...DIMS, travel: { ...DIM, signals: [{ type: 'yima', narrative: '今日逢驛馬' }] } };
+    const { container } = render(<NarrativeCard {...props} dimensions={dims} dayWord="當日" />);
+    expect(container.textContent).toContain('當日');
+    expect(container.textContent).not.toMatch(/今日|今天/);
   });
 });

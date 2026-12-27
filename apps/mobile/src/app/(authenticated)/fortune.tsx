@@ -28,7 +28,7 @@ import ShareFortuneButton from '../../components/fortune/ShareFortuneButton';
 import ShareableFortuneCard from '../../components/fortune/ShareableFortuneCard';
 import ShareableMonthlyFortuneCard from '../../components/fortune/ShareableMonthlyFortuneCard';
 import ShareableYearlyFortuneCard from '../../components/fortune/ShareableYearlyFortuneCard';
-import { formatFortuneDate } from '../../components/fortune/labels';
+import { dayWordFor, formatFortuneDate } from '../../components/fortune/labels';
 import { useFortuneNarrativeStream } from '../../components/fortune/hooks/useFortuneNarrativeStream';
 import { getUserProfile } from '../../lib/api';
 import { fetchBirthProfiles, type BirthProfile } from '../../lib/birth-profiles-api';
@@ -664,9 +664,13 @@ function DailyFortuneView({
             generatedAt: '',
           }
         : null;
+    // Asked fresh, not from the mount-time `today`, so a screen left open
+    // past midnight stops calling yesterday 「今日」.
+    const dayWord = dayWordFor(state.engine.date, resolveBaziToday());
     content = (
       <>
         <EnergyScoreRing
+          dayWord={dayWord}
           label={eo.auspiciousness}
           score={eo.energyScore}
           date={state.engine.date}
@@ -679,6 +683,7 @@ function DailyFortuneView({
         <SectionDivider />
         {aiAllowed ? (
           <NarrativeCard
+            dayWord={dayWord}
             narrative={narrative}
             dimensions={eo.dimensions}
             headlinerSignals={eo.headlinerSignals}
@@ -686,7 +691,9 @@ function DailyFortuneView({
             streamedSections={streamed}
           />
         ) : (
-          <AiConsentCard body="今日運勢解讀由 AI 根據您的命盤產生。開始前，請先閱讀並同意 AI 解讀資料說明。" />
+          <AiConsentCard
+            body={`${dayWord}運勢解讀由 AI 根據您的命盤產生。開始前，請先閱讀並同意 AI 解讀資料說明。`}
+          />
         )}
         {/* 想問什麼？ pill strip — web places it between the narrative and the folk
             card. Tapping a pill opens the shared chat sheet with it prefilled. */}
@@ -702,9 +709,12 @@ function DailyFortuneView({
             and drawn into the share IMAGE, but never shown on the screen, so
             吉色/吉數/宜食/忌食/吉時 were unreachable without exporting a share card.
             Engine-only (no AI), so it shows as soon as engine data lands. */}
-        <FolkContentCard folkContent={eo.folkContent} />
+        <FolkContentCard folkContent={eo.folkContent} dayWord={dayWord} />
         {shareData && aiAllowed ? (
-          <ShareFortuneButton renderCard={(ref) => <ShareableFortuneCard ref={ref} data={shareData} />} />
+          <ShareFortuneButton
+            label={`分享${dayWord}運勢`}
+            renderCard={(ref) => <ShareableFortuneCard ref={ref} data={shareData} dayWord={dayWord} />}
+          />
         ) : null}
       </>
     );
