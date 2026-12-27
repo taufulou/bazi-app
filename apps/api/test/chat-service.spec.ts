@@ -358,6 +358,37 @@ describe('ChatService', () => {
       });
     });
 
+    // Claude 5.x reports a refusal as HTTP 200, so it never throws by itself.
+    it('refunds a refusal instead of saving a blank reply', async () => {
+      mockPrisma.chatSession.findUnique.mockResolvedValue({
+        id: 's1',
+        userId: 'user-1',
+        startedAt: new Date(),
+        endedAt: null,
+        contextVersion: 'v1.0.0',
+        preAnalysisVersion: 'life=v2.9.0|love=v1.11.0|car=v2.5.0|ann=v2.4.0',
+        messageCount: 0,
+        firstMessageAt: null,
+        readingId: 'reading-1',
+        creditExtensions: 0,
+        paidMessagesUsed: 0,
+      });
+      mockPaymentService.deductForMessage.mockResolvedValue({ method: 'FREE_QUOTA' });
+      mockPrisma.chatMessage.create.mockResolvedValue({ id: 'm1' });
+      mockPrisma.chatMessage.findMany.mockResolvedValue([]);
+      mockAnthropicCreate.mockResolvedValue({
+        content: [],
+        stop_reason: 'refusal',
+        usage: { input_tokens: 10, output_tokens: 0 },
+      });
+      mockPaymentService.refundLastMessage.mockResolvedValue({ refunded: true, method: 'FREE_QUOTA' });
+
+      await expect(service.sendMessage('clerk-1', 's1', 'hello')).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'AI_CALL_FAILED', refunded: true }),
+      });
+      expect(mockPaymentService.refundLastMessage).toHaveBeenCalledTimes(1);
+    });
+
     it('does not claim 已退還 when the refund comes back `refunded: false` (PR #75 review B, non-streaming twin)', async () => {
       mockPrisma.chatSession.findUnique.mockResolvedValue({
         id: 's1',
@@ -513,7 +544,7 @@ describe('ChatService', () => {
       expect(mockAnthropicCreate).toHaveBeenCalledWith(
         expect.objectContaining({
           model: 'claude-sonnet-4-5-20250929',
-          max_tokens: 800,
+          max_tokens: 1200,
           system: expect.arrayContaining([
             expect.objectContaining({
               type: 'text',

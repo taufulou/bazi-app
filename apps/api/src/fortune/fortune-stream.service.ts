@@ -42,6 +42,7 @@ import { AiSpendService } from '../ai/ai-spend.service';
 import { AiGovernorService } from '../ai/ai-governor.service';
 import { QuotaService } from '../ai/quota.service';
 import { isSelfRefusal } from '../ai/typed-refusals';
+import { claudeThinkingParams, resolveClaudeModel } from '../ai/claude-model';
 import {
   absorbStreamUsage,
   emptyStreamUsage,
@@ -81,6 +82,7 @@ import {
 import {
   FortuneSnapshotHelpers,
   AI_CALL_TIMEOUT_MS,
+  FORTUNE_MAX_OUTPUT_TOKENS,
   REDIS_TTL_SECONDS,
 } from './fortune-snapshot.helpers';
 import { createSectionDetector } from './fortune-section-detector';
@@ -194,14 +196,30 @@ export type FortuneStreamEvent =
 /** Watchdog: if no text_delta event for this many ms, abort the stream. */
 const STREAM_WATCHDOG_MS = 60_000;
 
-/** Mirrors the non-streaming call at `FortuneService.runDailyAINarration`
- *  (line ~479). NOT chat-stream's 800-token default — daily fortune narratives
- *  routinely run 1500-2100 tokens; truncating mid-stream would silently drop
- *  the daily_advice section + leave broken JSON. */
-const STREAM_MAX_TOKENS = 2048;
+/** Shared with the non-streaming calls in `FortuneService`. NOT chat-stream's
+ *  800-token default — daily fortune narratives routinely run 1500-2100 tokens;
+ *  truncating mid-stream would silently drop the daily_advice section + leave
+ *  broken JSON. */
+const STREAM_MAX_TOKENS = FORTUNE_MAX_OUTPUT_TOKENS;
 
-/** Same as non-streaming AI call. */
-const STREAM_TEMPERATURE = 0.6;
+/**
+ * Failures of OURS, whose `message` is written for an operator. The apps print
+ * `message` as it arrives, so on 2026-12-27 a user was shown Anthropic's raw 404
+ * JSON, request id included. The real reason goes to the log; the user gets one
+ * plain sentence. Every other code already carries copy meant for the user.
+ */
+const INTERNAL_FAILURE_CODES: ReadonlySet<string> = new Set([
+  'AI_FAILED',
+  'AI_NOT_CONFIGURED',
+  'AI_REFUSED',
+  'ENGINE_FAILED',
+  'INTERNAL_ERROR',
+  'PARSE_FAILED',
+  'PROMPT_NOT_CONFIGURED',
+  'TRUNCATED',
+  'VALIDATION_FAILED',
+]);
+const INTERNAL_FAILURE_MESSAGE = '暫時無法產生運勢解讀，請稍後再試。';
 
 /** Same as `AI_CALL_TIMEOUT_MS` — the outer Anthropic SDK timeout. */
 const STREAM_TIMEOUT_MS = AI_CALL_TIMEOUT_MS;
@@ -478,8 +496,7 @@ export class FortuneStreamService {
       await this._persistAIFailure({ chartHash, birthProfileId, anchorDate, dailyOutput });
       return;
     }
-    const model =
-      this.helpers.config.get<string>('CLAUDE_MODEL') || 'claude-sonnet-4-5-20250929';
+    const model = resolveClaudeModel(this.helpers.config);
 
     // Plan v2 H5: section_complete may arrive out of canonical order; FE
     // re-orders. Detector emits in AI arrival order. Track which sections
@@ -574,7 +591,7 @@ export class FortuneStreamService {
         {
           model,
           max_tokens: STREAM_MAX_TOKENS,
-          temperature: STREAM_TEMPERATURE,
+          ...claudeThinkingParams(model),
           system: systemPrompt,
           messages: [{ role: 'user', content: userPrompt }],
         },
@@ -1010,7 +1027,13 @@ export class FortuneStreamService {
   }
 
   private _emitError(response: Response, code: string, message: string): void {
-    this._emit(response, { type: 'error', code, message });
+    const internal = INTERNAL_FAILURE_CODES.has(code);
+    if (internal) this.logger.warn(`Fortune stream error ${code}: ${message}`);
+    this._emit(response, {
+      type: 'error',
+      code,
+      message: internal ? INTERNAL_FAILURE_MESSAGE : message,
+    });
     if (!response.writableEnded) {
       response.end();
     }
@@ -1294,8 +1317,7 @@ export class FortuneStreamService {
       });
       return;
     }
-    const model =
-      this.helpers.config.get<string>('CLAUDE_MODEL') || 'claude-sonnet-4-5-20250929';
+    const model = resolveClaudeModel(this.helpers.config);
 
     const seenSectionKeys: string[] = [];
     const sanitizeDiffSections: string[] = [];
@@ -1379,7 +1401,7 @@ export class FortuneStreamService {
         {
           model,
           max_tokens: STREAM_MAX_TOKENS,
-          temperature: STREAM_TEMPERATURE,
+          ...claudeThinkingParams(model),
           system: systemPrompt,
           messages: [{ role: 'user', content: userPrompt }],
         },
@@ -1986,8 +2008,7 @@ export class FortuneStreamService {
       });
       return;
     }
-    const model =
-      this.helpers.config.get<string>('CLAUDE_MODEL') || 'claude-sonnet-4-5-20250929';
+    const model = resolveClaudeModel(this.helpers.config);
 
     const seenSectionKeys: string[] = [];
     const sanitizeDiffSections: string[] = [];
@@ -2071,7 +2092,7 @@ export class FortuneStreamService {
         {
           model,
           max_tokens: STREAM_MAX_TOKENS,
-          temperature: STREAM_TEMPERATURE,
+          ...claudeThinkingParams(model),
           system: systemPrompt,
           messages: [{ role: 'user', content: userPrompt }],
         },

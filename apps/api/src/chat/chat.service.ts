@@ -10,6 +10,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import Anthropic from '@anthropic-ai/sdk';
 import { createAnthropicClient } from '../ai/anthropic-client';
+import { claudeThinkingParams, resolveClaudeModel } from '../ai/claude-model';
 import { ChatRole, Prisma, ReadingType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -37,7 +38,7 @@ import {
 } from './dto';
 
 // mirrors @repo/shared CHAT_OUTPUT_MAX_TOKENS / CHAT_REGROUNDING_TRIGGER_TURN
-const CHAT_OUTPUT_MAX_TOKENS_LOCAL = 800;
+const CHAT_OUTPUT_MAX_TOKENS_LOCAL = 1200;
 const CHAT_REGROUNDING_TRIGGER_TURN_LOCAL = 4;
 const CHAT_HISTORY_LOAD_PAGE_SIZE_LOCAL = 5;
 const CHAT_RECENT_MESSAGES_FOR_PROMPT = 10; // keep last 10 for context window
@@ -115,7 +116,7 @@ export class ChatService {
     // Sonnet 4.6 after eval showed dramatic accuracy improvement (judge
     // fail rate 39.6% → 11.3%). Identical pricing — no cost impact.
     // Production env can still override via CLAUDE_MODEL.
-    this.model = this.config.get<string>('CLAUDE_MODEL') || 'claude-sonnet-4-6';
+    this.model = resolveClaudeModel(this.config);
 
     // Phase 2 — parse the chat-enabled reading-type whitelist from env.
     // Defaults to LIFETIME-only on parse error. Logged once on boot so
@@ -1012,6 +1013,7 @@ export class ChatService {
         {
           model: this.model,
           max_tokens: CHAT_OUTPUT_MAX_TOKENS_LOCAL,
+          ...claudeThinkingParams(this.model),
           system: [
             {
               type: 'text',
@@ -1048,6 +1050,11 @@ export class ChatService {
         .filter((b) => b.type === 'text')
         .map((b) => (b as { type: 'text'; text: string }).text)
         .join('');
+      // Same rule as the streaming path: a refusal or an empty reply is a failure,
+      // refunded by the catch below, not a blank message the user paid for.
+      if (response.stop_reason === 'refusal' || !assistantContent.trim()) {
+        throw new Error(`unusable reply (stop_reason=${response.stop_reason})`);
+      }
 
       // Phase 1.4 Layer 6 — full 3-stage validator:
       //   Stage A: banned-phrase regex strip (一定/絕對/必定/...)

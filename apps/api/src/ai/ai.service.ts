@@ -6,6 +6,7 @@ import { RedisService } from '../redis/redis.service';
 import { CreditsService } from '../credits/credits.service';
 import { AiSpendService, type TokenUsage } from './ai-spend.service';
 import { classifyAiError, type AiCallAttribution } from './ai-call-log';
+import { CLAUDE_READING_MAX_TOKENS, claudeThinkingParams, resolveClaudeModel } from './claude-model';
 import { absorbInputSideUsage, estimateOutputTokensFromChars } from './stream-usage';
 import { AiGovernorService } from './ai-governor.service';
 import { isSelfRefusal, selfRefusalCode, selfRefusalMessage } from './typed-refusals';
@@ -357,7 +358,7 @@ export class AIService implements OnModuleInit {
     if (claudeKey) {
       this.providers.push({
         provider: AIProvider.CLAUDE,
-        model: this.configService.get<string>('CLAUDE_MODEL') || 'claude-sonnet-4-5-20250929',
+        model: resolveClaudeModel(this.configService),
         apiKey: claudeKey,
         timeoutMs: 30000,
       });
@@ -6502,7 +6503,8 @@ export class AIService implements OnModuleInit {
     const response = await this.claudeClient.messages.create(
       {
         model: config.model,
-        max_tokens: 16384,
+        max_tokens: CLAUDE_READING_MAX_TOKENS,
+        ...claudeThinkingParams(config.model),
         system: systemPrompt,
         messages: [{ role: 'user', content: userPrompt }],
       },
@@ -6544,7 +6546,8 @@ export class AIService implements OnModuleInit {
     const stream = this.claudeClient.messages.stream(
       {
         model: config.model,
-        max_tokens: 16384,
+        max_tokens: CLAUDE_READING_MAX_TOKENS,
+        ...claudeThinkingParams(config.model),
         system: this.isReadingPromptCacheEnabled()
           ? [{ type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }]
           : systemPrompt,

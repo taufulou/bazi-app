@@ -548,6 +548,21 @@ describe('FortuneStreamService', () => {
       });
     });
 
+    it('never shows the provider error text to the user', async () => {
+      // 2026-12-27: Anthropic's raw 404 JSON was printed inside the app.
+      const { service } = buildService({
+        streamThrows: new Error('404 {"type":"error","error":{"type":"not_found_error"},"request_id":"req_x"}'),
+      });
+      const res = new MockResponse();
+      await service.streamDailyFortune(CLERK_ID, { date: TARGET_DATE }, res as never);
+
+      expect(res.events).toContainEqual({
+        type: 'error',
+        code: 'AI_FAILED',
+        message: '暫時無法產生運勢解讀，請稍後再試。',
+      });
+    });
+
     it('engine fetch throws → ENGINE_FAILED error, NO persist', async () => {
       const { service, persistSpy } = buildService({
         engineFetchThrows: new Error('Engine down'),
