@@ -81,8 +81,9 @@ it('no identity token → error', async () => {
   await expect(signInWithApple(signIn, signUp)).resolves.toEqual({ kind: 'error' });
 });
 
-it('a Clerk error → error carrying Clerk\'s message', async () => {
+it('a Clerk error → error carrying what Clerk threw, for the button to translate', async () => {
   const { signIn, signUp } = clerk({});
-  (signIn.create as jest.Mock).mockRejectedValue({ errors: [{ longMessage: 'Sign in not allowed' }] });
-  await expect(signInWithApple(signIn, signUp)).resolves.toEqual({ kind: 'error', message: 'Sign in not allowed' });
+  const thrown = { errors: [{ code: 'not_allowed', longMessage: 'Sign in not allowed' }] };
+  (signIn.create as jest.Mock).mockRejectedValue(thrown);
+  await expect(signInWithApple(signIn, signUp)).resolves.toEqual({ kind: 'error', error: thrown });
 });

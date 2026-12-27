@@ -22,6 +22,11 @@ jest.mock('@clerk/clerk-expo', () => ({
   useAuth: () => ({ isSignedIn: true, isLoaded: true, getToken: jest.fn().mockResolvedValue('tok') }),
 }));
 jest.mock('../../lib/language', () => ({ useZh: () => (s: string) => s }));
+// Both need a navigation container. `mockReturns` lets a test come back to the tab.
+const mockReturns: Array<() => void> = [];
+jest.mock('../../lib/use-on-return', () => ({ useOnReturn: (fn: () => void) => { mockReturns.push(fn); } }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ Redirect: () => null, useLocalSearchParams: () => ({}), useRouter: () => ({ push: mockPush }) }));
 jest.mock('../../lib/ai-consent', () => ({ useAiConsent: jest.fn() }));
 jest.mock('../../components/fortune/hooks/useFortuneNarrativeStream', () => ({
   useFortuneNarrativeStream: jest.fn(() => ({ streaming: false, error: null, sectionsReceived: new Set(), clearError: jest.fn(), cancel: jest.fn() })),
@@ -167,4 +172,45 @@ it('the chat button asks first: declined → the sheet stays closed; granted →
     mockChatProps.onOpenChange?.(true);
   });
   expect(mockChatProps.open).toBe(true);
+});
+
+describe('a new account with no birth profile', () => {
+  const noProfile = Object.assign(new Error('No primary birth profile configured for this user'), {
+    code: 'NO_PRIMARY_PROFILE',
+    status: 404,
+  });
+
+  it('offers 新增命盤 in Chinese instead of the server text and a useless 重試', async () => {
+    consent('missing');
+    mockFetchDaily.mockRejectedValue(noProfile);
+    await render(<FortuneScreen />);
+
+    expect(await screen.findByTestId('fortune-no-profile')).toBeTruthy();
+    expect(screen.queryByText(/No primary/)).toBeNull();
+    expect(screen.queryByText('重試')).toBeNull();
+    await act(async () => {
+      fireEvent.press(screen.getByText('新增命盤'));
+    });
+    expect(mockPush).toHaveBeenCalledWith('/profiles');
+  });
+
+  it('loads the fortune by itself once the user comes back with a profile', async () => {
+    consent('missing');
+    mockFetchDaily.mockRejectedValueOnce(noProfile);
+    await render(<FortuneScreen />);
+    await screen.findByTestId('fortune-no-profile');
+
+    await act(async () => {
+      for (const fn of mockReturns.slice(-4)) fn();
+    });
+    expect(mockFetchDaily).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId('fortune-no-profile')).toBeNull();
+  });
+});
+
+it('never shows an English server error', async () => {
+  consent('missing');
+  mockFetchDaily.mockRejectedValue(new Error('404 {"type":"error"}'));
+  await render(<FortuneScreen />);
+  expect(await screen.findByText('請檢查網路連線後重試。')).toBeTruthy();
 });

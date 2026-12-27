@@ -15,7 +15,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, TriangleAlert } from 'lucide-react-native';
 import { colors, fonts, fontSize, spacing, radius, rhythm } from '../../theme';
 import { useZh } from '../../lib/language';
-import { getUserProfile, ApiError } from '../../lib/api';
+import { getUserProfile } from '../../lib/api';
+import { userMessage } from '../../lib/user-message';
 import { fetchBirthProfiles, type BirthProfile } from '../../lib/birth-profiles-api';
 import {
   createBaziCompatibility,
@@ -179,7 +180,7 @@ export default function CompatScreen() {
         void refreshCredits();
       } catch (e) {
         setError(
-          e instanceof ApiError ? e.message : e instanceof Error ? e.message : zh('合盤建立失敗，請稍後再試'),
+          zh(userMessage(e, '合盤建立失敗，請稍後再試')),
         );
       } finally {
         setIsSubmitting(false);
@@ -295,7 +296,7 @@ export default function CompatScreen() {
             // sent and nothing charged — not the refund wording below.
             setRevealed(false);
             setAiData(null);
-            setError(zh(err.message));
+            setError(zh(userMessage(err, '請先同意 AI 解讀資料說明。')));
             return;
           }
           if (code === 'INSUFFICIENT_CREDITS') {
@@ -341,9 +342,9 @@ export default function CompatScreen() {
         } else if (code === AI_CONSENT_REQUIRED_CODE) {
           setRevealed(false);
           setAiData(null);
-          setError(zh((e as Error).message));
+          setError(zh(userMessage(e, '請先同意 AI 解讀資料說明。')));
         } else {
-          setError(e instanceof Error ? e.message : zh('分析生成失敗，請稍後再試'));
+          setError(zh(userMessage(e, '分析生成失敗，請稍後再試')));
         }
       } finally {
         setStreaming(false);
@@ -404,7 +405,7 @@ export default function CompatScreen() {
           setRevealed(false);
         }
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : zh('無法載入這則合盤，請稍後再試'));
+        setError(zh(userMessage(e, '無法載入這則合盤，請稍後再試')));
       }
     },
     // getToken omitted (unstable ref).

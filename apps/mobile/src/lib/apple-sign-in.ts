@@ -19,7 +19,8 @@ export type AppleSignInResult =
   | { kind: 'cancelled' }
   | { kind: 'unavailable' }
   | { kind: 'incomplete'; status?: string }
-  | { kind: 'error'; message?: string };
+  /** `error` is raw — the button turns it into Chinese. */
+  | { kind: 'error'; error?: unknown };
 
 /** The slice of Clerk's sign-in / sign-up resources this flow needs. */
 export interface ClerkSignInLike {
@@ -34,11 +35,6 @@ export interface ClerkSignUpLike {
     status: string | null;
     createdSessionId: string | null;
   }>;
-}
-
-function clerkMessage(err: unknown): string | undefined {
-  const e = err as { errors?: { longMessage?: string; message?: string }[]; message?: string };
-  return e?.errors?.[0]?.longMessage || e?.errors?.[0]?.message || undefined;
 }
 
 export async function signInWithApple(
@@ -58,7 +54,7 @@ export async function signInWithApple(
     });
   } catch (err) {
     if ((err as { code?: string })?.code === 'ERR_REQUEST_CANCELED') return { kind: 'cancelled' };
-    return { kind: 'error', message: (err as Error)?.message };
+    return { kind: 'error', error: err };
   }
 
   if (!credential.identityToken) return { kind: 'error' };
@@ -82,6 +78,6 @@ export async function signInWithApple(
     }
     return { kind: 'incomplete', status: si.status ?? undefined };
   } catch (err) {
-    return { kind: 'error', message: clerkMessage(err) };
+    return { kind: 'error', error: err };
   }
 }

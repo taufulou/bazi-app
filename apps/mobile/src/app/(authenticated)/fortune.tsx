@@ -1,9 +1,11 @@
 import { useAuth } from '@clerk/clerk-expo';
-import { Redirect, useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { colors, spacing, fontSize, radius, fonts, rhythm, text as T } from '../../theme';
 import { useZh } from '../../lib/language';
+import { useOnReturn } from '../../lib/use-on-return';
+import { userMessage } from '../../lib/user-message';
 import EnergyScoreRing from '../../components/fortune/EnergyScoreRing';
 import DimensionBars from '../../components/fortune/DimensionBars';
 import NarrativeCard from '../../components/fortune/NarrativeCard';
@@ -114,9 +116,46 @@ function StreamErrorBanner({ message, onRetry }: { message: string; onRetry: () 
   const zh = useZh();
   return (
     <View style={styles.banner}>
-      <Text style={styles.bannerText}>{zh(`AI 解讀未完成：${message}`)}</Text>
+      <Text style={styles.bannerText}>{zh(`AI 解讀未完成：${userMessage(message, '請稍後再試。')}`)}</Text>
       <Pressable onPress={onRetry} hitSlop={8} accessibilityRole="button">
         <Text style={styles.bannerRetry}>{zh('重試')}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * Full error state, for a failure before there is anything to show.
+ *
+ * «No birth profile yet» is the ordinary first visit of a new account, not an
+ * error: 重試 can never fix it, so it gets a way forward, and the fortune loads by
+ * itself when the user comes back from adding one.
+ */
+function FortuneErrorBox({ code, message, onRetry }: StreamError & { onRetry: () => void }) {
+  const zh = useZh();
+  const router = useRouter();
+  const noProfile = code === 'NO_PRIMARY_PROFILE';
+  useOnReturn(() => {
+    if (noProfile) onRetry();
+  });
+
+  if (noProfile) {
+    return (
+      <View style={styles.errorBox} testID="fortune-no-profile">
+        <Text style={styles.errorTitle}>{zh('先新增您的命盤')}</Text>
+        <Text style={styles.errorMsg}>{zh('填寫出生日期與時辰後，就能查看您的專屬運勢。')}</Text>
+        <Pressable style={styles.retryBtn} onPress={() => router.push('/profiles')} accessibilityRole="button">
+          <Text style={styles.retryText}>{zh('新增命盤')}</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.errorBox}>
+      <Text style={styles.errorTitle}>{zh('暫時無法載入運勢')}</Text>
+      <Text style={styles.errorMsg}>{zh(userMessage({ code, message }, '請檢查網路連線後重試。'))}</Text>
+      <Pressable style={styles.retryBtn} onPress={onRetry} accessibilityRole="button">
+        <Text style={styles.retryText}>{zh('重試')}</Text>
       </Pressable>
     </View>
   );
@@ -236,7 +275,9 @@ export default function FortuneScreen() {
   }, [isSignedIn]);
 
   // Birth profiles for the switcher. Silent on failure (switcher hides when
-  // profiles.length <= 1 anyway).
+  // profiles.length <= 1 anyway). Re-read on return: 命盤 are edited elsewhere.
+  const [profilesVersion, setProfilesVersion] = useState(0);
+  useOnReturn(() => setProfilesVersion((n) => n + 1));
   useEffect(() => {
     if (!isSignedIn) return;
     let cancelled = false;
@@ -255,7 +296,7 @@ export default function FortuneScreen() {
     };
     // getToken omitted (unstable Clerk ref → fetch loop).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSignedIn]);
+  }, [isSignedIn, profilesVersion]);
 
   if (!isLoaded) {
     return (
@@ -602,15 +643,7 @@ function DailyFortuneView({
       </View>
     );
   } else if (state.status === 'error') {
-    content = (
-      <View style={styles.errorBox}>
-        <Text style={styles.errorTitle}>{zh('暫時無法載入運勢')}</Text>
-        <Text style={styles.errorMsg}>{zh(state.message)}</Text>
-        <Pressable style={styles.retryBtn} onPress={retry} accessibilityRole="button">
-          <Text style={styles.retryText}>{zh('重試')}</Text>
-        </Pressable>
-      </View>
-    );
+    content = <FortuneErrorBox code={state.code} message={state.message} onRetry={retry} />;
   } else {
     const eo = state.engine.engineOutput;
     const narrative = state.status === 'success' ? state.narrative : null;
@@ -829,15 +862,7 @@ function MonthlyFortuneView({
       </View>
     );
   } else if (state.status === 'error') {
-    content = (
-      <View style={styles.errorBox}>
-        <Text style={styles.errorTitle}>{zh('暫時無法載入運勢')}</Text>
-        <Text style={styles.errorMsg}>{zh(state.message)}</Text>
-        <Pressable style={styles.retryBtn} onPress={retry} accessibilityRole="button">
-          <Text style={styles.retryText}>{zh('重試')}</Text>
-        </Pressable>
-      </View>
-    );
+    content = <FortuneErrorBox code={state.code} message={state.message} onRetry={retry} />;
   } else {
     const eo = state.engine.engineOutput;
     const narrative = state.status === 'success' ? state.narrative : null;
@@ -1038,15 +1063,7 @@ function YearlyFortuneView({
       </View>
     );
   } else if (state.status === 'error') {
-    content = (
-      <View style={styles.errorBox}>
-        <Text style={styles.errorTitle}>{zh('暫時無法載入運勢')}</Text>
-        <Text style={styles.errorMsg}>{zh(state.message)}</Text>
-        <Pressable style={styles.retryBtn} onPress={retry} accessibilityRole="button">
-          <Text style={styles.retryText}>{zh('重試')}</Text>
-        </Pressable>
-      </View>
-    );
+    content = <FortuneErrorBox code={state.code} message={state.message} onRetry={retry} />;
   } else {
     const eo = state.engine.engineOutput;
     const narrative = state.status === 'success' ? state.narrative : null;

@@ -20,6 +20,7 @@ import { AppleSignInButton } from '../components/AppleSignInButton';
 import { AuthLegalLinks } from '../components/AuthLegalLinks';
 import { SUPPORT_EMAIL } from '../lib/links';
 import { enterApp } from '../lib/enter-app';
+import { clerkMessage } from '../lib/user-message';
 
 export default function SignInScreen() {
   const { signIn, setActive, isLoaded } = useSignIn();
@@ -51,7 +52,7 @@ export default function SignInScreen() {
         );
       }
     } catch (err: unknown) {
-      const error = err as { errors?: Array<{ code?: string; message?: string; longMessage?: string }> };
+      const error = err as { errors?: Array<{ code?: string }> };
       const clerkErr = error.errors?.[0];
       // The live instance refuses breached passwords at sign-in (HIBP). Without a
       // way out this locked the user out of the app (F11).
@@ -69,10 +70,7 @@ export default function SignInScreen() {
         );
         return;
       }
-      Alert.alert(
-        zh('登入失敗'),
-        clerkErr?.longMessage || clerkErr?.message || zh('請檢查您的帳號和密碼'),
-      );
+      Alert.alert(zh('登入失敗'), zh(clerkMessage(err, '請檢查您的帳號和密碼')));
     } finally {
       setLoading(false);
     }

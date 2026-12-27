@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import * as AuthSession from 'expo-auth-session';
 import { useZh } from '../lib/language';
+import { clerkMessage } from '../lib/user-message';
 import { SUPPORT_EMAIL } from '../lib/links';
 import { colors, radius, spacing, fontSize } from '../theme';
 import { enterApp } from '../lib/enter-app';
@@ -88,11 +89,7 @@ export function GoogleSignInButton() {
         `${zh('無法完成 Google 登入，請再試一次，或聯絡客服：')}${SUPPORT_EMAIL}`,
       );
     } catch (err: unknown) {
-      const e = err as { errors?: Array<{ longMessage?: string; message?: string }> };
-      Alert.alert(
-        zh('Google 登入失敗'),
-        e.errors?.[0]?.longMessage || e.errors?.[0]?.message || zh('請稍後再試'),
-      );
+      Alert.alert(zh('Google 登入失敗'), zh(clerkMessage(err, '請稍後再試')));
     } finally {
       setLoading(false);
     }

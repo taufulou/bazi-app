@@ -20,6 +20,7 @@ import { AppleSignInButton } from '../components/AppleSignInButton';
 import { AuthLegalLinks } from '../components/AuthLegalLinks';
 import { SUPPORT_EMAIL } from '../lib/links';
 import { enterApp } from '../lib/enter-app';
+import { clerkMessage } from '../lib/user-message';
 
 export default function SignUpScreen() {
   const { signUp, setActive, isLoaded } = useSignUp();
@@ -45,12 +46,7 @@ export default function SignUpScreen() {
       await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
       setPendingVerification(true);
     } catch (err: unknown) {
-      const error = err as { errors?: Array<{ message?: string; longMessage?: string }> };
-      const clerkErr = error.errors?.[0];
-      Alert.alert(
-        zh('註冊失敗'),
-        clerkErr?.longMessage || clerkErr?.message || zh('請檢查您的資料後重試'),
-      );
+      Alert.alert(zh('註冊失敗'), zh(clerkMessage(err, '請檢查您的資料後重試')));
     } finally {
       setLoading(false);
     }
@@ -76,12 +72,7 @@ export default function SignUpScreen() {
         );
       }
     } catch (err: unknown) {
-      const error = err as { errors?: Array<{ message?: string; longMessage?: string }> };
-      const clerkErr = error.errors?.[0];
-      Alert.alert(
-        zh('驗證失敗'),
-        clerkErr?.longMessage || clerkErr?.message || zh('驗證碼不正確，請重試'),
-      );
+      Alert.alert(zh('驗證失敗'), zh(clerkMessage(err, '驗證碼不正確，請重試')));
     } finally {
       setLoading(false);
     }
