@@ -32,6 +32,22 @@ interface SelectFieldProps {
   /** Modal title; defaults to the placeholder. */
   title?: string;
   testID?: string;
+  /** Where a long flat list opens when nothing is chosen yet, e.g. a likely birth year. */
+  openAt?: string;
+}
+
+/** Fixed so the list can open at the right row without measuring the rows above. */
+const ROW_HEIGHT = 56;
+/** Rows kept above the target, so the user sees the list continues both ways. */
+const ROWS_ABOVE = 2;
+/** About one sheet of rows: opening closer to the end than this leaves a blank gap. */
+const ROWS_VISIBLE = 8;
+
+/** The row a flat list opens on. Exported for tests. */
+export function initialRow(options: SelectOption[], value: string, openAt?: string): number {
+  const chosen = options.findIndex((o) => o.value === value);
+  const target = chosen >= 0 ? chosen : options.findIndex((o) => o.value === openAt);
+  return Math.max(0, Math.min(target - ROWS_ABOVE, options.length - ROWS_VISIBLE));
 }
 
 /**
@@ -48,6 +64,7 @@ export function SelectField({
   disabled,
   title,
   testID,
+  openAt,
 }: SelectFieldProps) {
   const zh = useZh();
   const [open, setOpen] = useState(false);
@@ -61,15 +78,15 @@ export function SelectField({
     setOpen(false);
   };
 
-  const renderItem = (item: SelectOption) => {
+  const renderItem = (item: SelectOption, fixedHeight = false) => {
     const isSel = item.value === value;
     return (
       <Pressable
-        style={[styles.optionRow, isSel && styles.optionRowSelected]}
+        style={[styles.optionRow, fixedHeight && styles.optionRowFixed, isSel && styles.optionRowSelected]}
         onPress={() => select(item.value)}
         accessibilityRole="button"
       >
-        <Text style={[styles.optionText, isSel && styles.optionTextSelected]}>
+        <Text style={[styles.optionText, isSel && styles.optionTextSelected]} numberOfLines={fixedHeight ? 1 : undefined}>
           {zh(item.label)}
         </Text>
         {isSel ? <Check color={colors.red} size={18} /> : null}
@@ -116,7 +133,9 @@ export function SelectField({
             <FlatList
               data={options ?? []}
               keyExtractor={(item) => item.value}
-              renderItem={({ item }) => renderItem(item)}
+              renderItem={({ item }) => renderItem(item, true)}
+              getItemLayout={(_, index) => ({ length: ROW_HEIGHT, offset: ROW_HEIGHT * index, index })}
+              initialScrollIndex={initialRow(options ?? [], value, openAt)}
               keyboardShouldPersistTaps="handled"
             />
           )}
@@ -182,6 +201,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderLight,
   },
+  optionRowFixed: { height: ROW_HEIGHT, paddingVertical: 0 },
   optionRowSelected: { backgroundColor: colors.bgBannerWarm },
   optionText: { fontSize: fontSize.base, color: colors.textPrimary },
   optionTextSelected: { color: colors.red, fontWeight: '600' },

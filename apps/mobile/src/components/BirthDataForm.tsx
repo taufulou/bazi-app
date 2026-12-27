@@ -460,7 +460,7 @@ export default function BirthDataForm({
         <Text style={styles.label}>{zh(isLunarDate ? '農曆出生日期' : '出生日期')}</Text>
         <View style={styles.tripleRow}>
           <View style={styles.tripleItem}>
-            <SelectField value={birthYear} onChange={setBirthYear} options={yearOptions} placeholder="年" title="出生年" testID="pick-year" />
+            <SelectField value={birthYear} onChange={setBirthYear} options={yearOptions} placeholder="年" title="出生年" testID="pick-year" openAt="1990" />
           </View>
           <View style={styles.tripleItem}>
             <SelectField value={birthMonth} onChange={setBirthMonth} options={monthOptions} placeholder="月" title="出生月" testID="pick-month" />
