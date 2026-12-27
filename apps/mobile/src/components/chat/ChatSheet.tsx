@@ -37,6 +37,7 @@ import { useSampleQuestions } from './hooks/useSampleQuestions';
 import ChatThread from './ChatThread';
 import ChatComposer, { type ChatComposerHandle } from './ChatComposer';
 import { ExtendDialog, HardCapDialog, RefuseLimitDialog } from './ChatDialogs';
+import { useSidePadding } from '../../lib/side-insets';
 
 // Non-recoverable session-level stream errors → lock the session + show the
 // «開啟新對話» recovery banner (raw zh-TW; converted via zh() at render).
@@ -75,6 +76,9 @@ export default function ChatSheet({
   onPendingInitialMessageConsumed,
 }: Props) {
   const zh = useZh();
+  // Strips with their own colour pad themselves so the colour still reaches the edge.
+  const side = useSidePadding();
+  const strip = useSidePadding(spacing.lg);
   const composerRef = useRef<ChatComposerHandle>(null);
 
   const session = useChatSession({ readingId, comparisonId, fortune, enabled: visible });
@@ -227,7 +231,7 @@ export default function ChatSheet({
         <View style={styles.backdrop}>
           <View style={styles.sheet}>
             {/* Header */}
-            <View style={styles.header}>
+            <View style={[styles.header, strip]}>
               <Text style={styles.title}>{zh('AI 命理師對話')}</Text>
               <View style={styles.headerRight}>
                 {session.payment ? (
@@ -245,7 +249,7 @@ export default function ChatSheet({
             </View>
 
             {session.locked ? (
-              <View style={styles.lockedBanner}>
+              <View style={[styles.lockedBanner, strip]}>
                 <Text style={styles.lockedText}>{zh(session.lockReason ?? '此對話已結束，請開啟新對話')}</Text>
                 <Pressable onPress={startNew} accessibilityRole="button">
                   <Text style={styles.lockedCta}>{zh('開啟新對話')}</Text>
@@ -254,40 +258,42 @@ export default function ChatSheet({
             ) : null}
 
             {stream.error && !session.locked ? (
-              <View style={styles.errorBanner}>
+              <View style={[styles.errorBanner, strip]}>
                 <Text style={styles.errorText}>{zh(userMessage(stream.error, 'AI 暫時無法回答，請稍後再試。'))}</Text>
               </View>
             ) : null}
 
             {/* Body */}
-            {session.loading && session.messages.length === 0 ? (
-              <View style={styles.loadingBox}>
-                <ActivityIndicator color={colors.red} />
-              </View>
-            ) : showEmptyState ? (
-              <ScrollView contentContainerStyle={styles.emptyState}>
-                <MessageCircle size={40} color={colors.gold} />
-                <Text style={styles.emptyTitle}>{zh('想問什麼？')}</Text>
-                {sampleQuestions.slice(0, 4).map((q) => (
-                  <Pressable
-                    key={q.id}
-                    style={styles.sampleBtn}
-                    onPress={() => composerRef.current?.appendToDraft(q.questionText)}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.sampleText}>{zh(q.questionText)}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            ) : (
-              <ChatThread
-                messages={session.messages}
-                streaming={stream.streaming}
-                onLoadMore={session.loadMoreHistory}
-                hasMore={session.hasMoreHistory}
-                loadingMore={session.loadMoreLoading}
-              />
-            )}
+            <View style={[styles.fill, side]}>
+              {session.loading && session.messages.length === 0 ? (
+                <View style={styles.loadingBox}>
+                  <ActivityIndicator color={colors.red} />
+                </View>
+              ) : showEmptyState ? (
+                <ScrollView contentContainerStyle={styles.emptyState}>
+                  <MessageCircle size={40} color={colors.gold} />
+                  <Text style={styles.emptyTitle}>{zh('想問什麼？')}</Text>
+                  {sampleQuestions.slice(0, 4).map((q) => (
+                    <Pressable
+                      key={q.id}
+                      style={styles.sampleBtn}
+                      onPress={() => composerRef.current?.appendToDraft(q.questionText)}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.sampleText}>{zh(q.questionText)}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : (
+                <ChatThread
+                  messages={session.messages}
+                  streaming={stream.streaming}
+                  onLoadMore={session.loadMoreHistory}
+                  hasMore={session.hasMoreHistory}
+                  loadingMore={session.loadMoreLoading}
+                />
+              )}
+            </View>
 
             {/* Composer */}
             <ChatComposer

@@ -4,6 +4,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors, radius, spacing, fonts, surfaces, text as T } from '../theme';
+import { useSideInsets } from '../lib/side-insets';
 import { useZh } from '../lib/language';
 import { ElementExplanation, type ElementClickInfo } from './ElementExplanation';
 import { extractGodRoles, extractFourPillars } from '../lib/element-explanation-api';
@@ -185,7 +186,8 @@ export default function BaziChart({
   /** 大運 autoscroll must run once, not on every layout pass. */
   const didAutoScrollRef = useRef(false);
   const { width: windowWidth } = useWindowDimensions();
-  const ring = useRingGeometry(windowWidth);
+  const side = useSideInsets();
+  const ring = useRingGeometry(windowWidth - side.left - side.right);
 
   useEffect(() => {
     AsyncStorage.getItem(HINT_KEY).then((v) => {

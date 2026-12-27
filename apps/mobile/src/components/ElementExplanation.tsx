@@ -11,6 +11,7 @@ import {
   type GodRoles,
   type FourPillarsPayload,
 } from '../lib/element-explanation-api';
+import { useSidePadding } from '../lib/side-insets';
 
 export interface ElementClickInfo {
   elementType: ElementType;
@@ -77,6 +78,7 @@ export function ElementExplanation({
   onUnlock,
 }: ElementExplanationProps) {
   const zh = useZh();
+  const side = useSidePadding();
   const [cache] = useState(() => new Map<string, ElementExplanationData>());
   const [data, setData] = useState<ElementExplanationData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -118,7 +120,7 @@ export function ElementExplanation({
     <Modal visible={isOpen} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.modalRoot}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, side]}>
           <View style={styles.handleBar}>
             <View style={styles.handle} />
           </View>

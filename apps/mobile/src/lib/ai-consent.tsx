@@ -33,6 +33,7 @@ import {
 import { PRIVACY_URL } from './links';
 import { useZh } from './language';
 import { colors, radius, spacing, text as T } from '../theme';
+import { useSidePadding } from './side-insets';
 
 /** How long to wait for iOS to show the sheet before giving up (A1). */
 export const SHEET_SHOW_TIMEOUT_MS = 1000;
@@ -68,6 +69,7 @@ export function useAiConsent(): AiConsentApi {
 export function AiConsentProvider({ children }: { children: ReactNode }) {
   const { userId, getToken } = useAuth();
   const zh = useZh();
+  const side = useSidePadding(spacing.xl);
   const [status, setStatusState] = useState<AiConsentStatus>(getAiConsentStatus());
   const [visible, setVisible] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -298,7 +300,7 @@ export function AiConsentProvider({ children }: { children: ReactNode }) {
         onRequestClose={onDecline}
         testID="ai-consent-sheet"
       >
-        <View style={styles.overlay}>
+        <View style={[styles.overlay, side]}>
           <View style={styles.card} accessibilityViewIsModal>
             <Text style={styles.title} accessibilityRole="header">
               {zh('AI 解讀資料說明')}

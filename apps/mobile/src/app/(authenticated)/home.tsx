@@ -16,6 +16,7 @@ import HomeDailyFortuneCard from '../../components/HomeDailyFortuneCard';
 // decoded in full for a 34pt header slot).
 import LOGO from '../../../assets/logo-header.png';
 import HERO_BG from '../../../assets/backgrounds/dashboard-hero-bg.webp';
+import { useSidePadding } from '../../lib/side-insets';
 
 /** Decorative backdrop height, mirroring web's clamp(240px, 30vh, 350px) at ≤768px. */
 const HERO_BG_HEIGHT = 300;
@@ -37,11 +38,12 @@ export default function HomeScreen() {
   // The tab nav bar is disabled for 首頁 (see (authenticated)/_layout.tsx), so
   // nothing else supplies the top inset — without this the logo sits under the notch.
   const insets = useSafeAreaInsets();
+  const side = useSidePadding(spacing.lg);
 
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.sm }]}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.sm }, side]}
     >
       {/* Decorative backdrop (web's .page::before/::after): the horse/clouds art
           behind the header, faded into the cream page. Web uses mask-image, which
@@ -52,7 +54,12 @@ export default function HomeScreen() {
         pointerEvents="none"
         style={[
           styles.heroBg,
-          { top: -(insets.top + spacing.sm), height: insets.top + HERO_BG_HEIGHT },
+          {
+            top: -(insets.top + spacing.sm),
+            height: insets.top + HERO_BG_HEIGHT,
+            left: -side.paddingLeft,
+            right: -side.paddingRight,
+          },
         ]}
       >
         <Image source={HERO_BG} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -132,12 +139,10 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xxl * 2,
     gap: spacing.lg,
   },
-  // Negative horizontal insets cancel the content's paddingHorizontal so the art
+  // left/right are set inline: they cancel the content's side padding so the art
   // goes full-bleed (RN positions absolute children from the parent's padding edge).
   heroBg: {
     position: 'absolute',
-    left: -spacing.lg,
-    right: -spacing.lg,
     overflow: 'hidden',
   },
   // Mirrors web .header: row, space-between, hairline bottom rule.

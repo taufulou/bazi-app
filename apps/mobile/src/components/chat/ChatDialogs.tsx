@@ -23,6 +23,7 @@ import {
 import { CHAT_CONSECUTIVE_REFUSE_REFUND_LIMIT } from '@repo/shared';
 import { colors, fonts, fontSize, spacing, radius, text as T } from '../../theme';
 import { useZh } from '../../lib/language';
+import { useSidePadding } from '../../lib/side-insets';
 
 // ============================================================
 // Shared primitives
@@ -37,9 +38,10 @@ function DialogShell({
   onRequestClose: () => void;
   children: React.ReactNode;
 }) {
+  const side = useSidePadding(spacing.xl);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onRequestClose}>
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, side]}>
         <View style={styles.dialog} accessibilityViewIsModal>
           {children}
         </View>

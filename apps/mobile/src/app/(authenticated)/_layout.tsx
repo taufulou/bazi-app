@@ -5,6 +5,7 @@ import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { colors } from '../../theme';
 import { useZh } from '../../lib/language';
 import { E2E_BYPASS_AUTH } from '../../lib/e2e';
+import { useSidePadding } from '../../lib/side-insets';
 
 /**
  * Authenticated area = the 5-tab shell (首頁 / 運勢 / 解讀 / 合盤 / 我的).
@@ -13,6 +14,7 @@ import { E2E_BYPASS_AUTH } from '../../lib/e2e';
 export default function AuthenticatedLayout() {
   const { isLoaded, isSignedIn } = useAuth();
   const zh = useZh();
+  const side = useSidePadding();
 
   if (!isLoaded) {
     return (
@@ -27,13 +29,22 @@ export default function AuthenticatedLayout() {
 
   return (
     <Tabs
+      // Every tab screen clears the side bar here, floating buttons included. Around
+      // the content only: padding `sceneStyle` would also cut the title bar short.
+      // 首頁 pads its own content so its artwork can run under the side bar.
+      screenLayout={({ route, children }) =>
+        route.name === 'home' ? children : <View style={[styles.screen, side]}>{children}</View>
+      }
       screenOptions={{
         headerStyle: { backgroundColor: colors.bgCard },
         headerTitleStyle: { color: colors.textPrimary, fontWeight: '700' },
         headerTintColor: colors.textAccent,
         tabBarActiveTintColor: colors.red,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: { backgroundColor: colors.bgCard, borderTopColor: colors.borderLight },
+        // `side`: the library pads BOTH ends of the bar by the larger inset, which
+        // wastes a bar's width on the empty side of iPhone Duo's outer screen.
+        tabBarStyle: { backgroundColor: colors.bgCard, borderTopColor: colors.borderLight, ...side },
+        sceneStyle: { backgroundColor: colors.bgPrimary },
         /**
          * React Navigation's default tab label is 10pt. That is a LATIN default —
          * fine for "Home", below the 12pt CJK floor for 首頁/運勢/解讀/合盤/我的, and
@@ -95,6 +106,7 @@ export default function AuthenticatedLayout() {
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
   loading: {
     flex: 1,
     alignItems: 'center',

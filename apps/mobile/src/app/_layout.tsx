@@ -25,6 +25,7 @@ import { AiConsentProvider } from '../lib/ai-consent';
 import { PurchasesIdentityBridge } from '../lib/purchases-identity-bridge';
 import { signOutAndClear } from '../lib/session';
 import { reportCurrentScreen } from '../dev/type-audit';
+import { useSidePadding } from '../lib/side-insets';
 
 // Keep the native splash up until fonts AND (below) Clerk are ready.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -43,25 +44,30 @@ const hideSplash = () => {
   SplashScreen.hideAsync().catch(() => {});
 };
 
+const OWN_INSETS = { backgroundColor: colors.bgPrimary };
+
 /** Warm-themed navigation stack. */
 function AppStack() {
+  const side = useSidePadding();
   return (
     <Stack
       screenOptions={{
         headerStyle: { backgroundColor: colors.bgCard },
         headerTintColor: colors.textAccent,
         headerTitleStyle: { fontWeight: 'bold', color: colors.textPrimary },
-        contentStyle: { backgroundColor: colors.bgPrimary },
+        // Every pushed screen clears iPhone Duo's side bar here; the two screens that
+        // handle their own insets opt out below.
+        contentStyle: { backgroundColor: colors.bgPrimary, ...side },
         // Arrow only: the default label is the previous route's name, which for
         // the tab shell is literally «(authenticated)».
         headerBackButtonDisplayMode: 'minimal',
       }}
     >
-      <Stack.Screen name="index" options={{ headerShown: false }} />
+      <Stack.Screen name="index" options={{ headerShown: false, contentStyle: OWN_INSETS }} />
       <Stack.Screen name="sign-in" options={{ title: '登入', presentation: 'modal' }} />
       <Stack.Screen name="sign-up" options={{ title: '註冊', presentation: 'modal' }} />
       <Stack.Screen name="reset-password" options={{ title: '重設密碼', presentation: 'modal' }} />
-      <Stack.Screen name="(authenticated)" options={{ headerShown: false }} />
+      <Stack.Screen name="(authenticated)" options={{ headerShown: false, contentStyle: OWN_INSETS }} />
       <Stack.Screen name="profiles" options={{ title: '我的命盤' }} />
       <Stack.Screen name="history" options={{ title: '歷史分析記錄' }} />
       <Stack.Screen name="reading/paipan" options={{ title: '八字排盤' }} />

@@ -16,6 +16,7 @@ import { View, Text, Pressable, Modal, ScrollView, StyleSheet } from 'react-nati
 import { ChevronDown, Lock, Check } from 'lucide-react-native';
 import { colors, fonts, fontSize, spacing, radius, text as T } from '../../theme';
 import { useZh } from '../../lib/language';
+import { useSidePadding } from '../../lib/side-insets';
 
 export interface PeriodOption {
   label: string;
@@ -52,6 +53,7 @@ export default function PeriodNavigator({
   pickerTitle,
 }: Props) {
   const zh = useZh();
+  const side = useSidePadding();
   const [open, setOpen] = useState(false);
 
   const onChipPress = () => {
@@ -87,7 +89,7 @@ export default function PeriodNavigator({
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={styles.sheet} onPress={() => {}}>
+          <Pressable style={[styles.sheet, side]} onPress={() => {}}>
             <Text style={styles.sheetTitle}>{zh(pickerTitle)}</Text>
             <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
               {options.map((opt) => {
