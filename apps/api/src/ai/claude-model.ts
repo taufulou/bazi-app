@@ -1,5 +1,3 @@
-import type Anthropic from '@anthropic-ai/sdk';
-
 /**
  * The one place Claude models, and the request fields tied to them, are named.
  *
@@ -46,13 +44,12 @@ export function resolveClaudeModel(config: {
  * The accepted value differs per model and the wrong one is a 400, so this is
  * keyed on the model id rather than sent blindly: a `CLAUDE_MODEL` override to a
  * model not listed here sends nothing and runs that model's own default. The
- * installed SDK's types predate `between_tools`, hence the cast.
+ * installed SDK's types predate `between_tools`, hence the cast to the value they
+ * do know.
  */
-export function claudeThinkingParams(model: string): {
-  thinking?: Anthropic.ThinkingConfigParam;
-} {
+export function claudeThinkingParams(model: string): { thinking?: { type: 'disabled' } } {
   if (model.startsWith('claude-sonnet-5-5')) {
-    return { thinking: { type: 'between_tools' } as unknown as Anthropic.ThinkingConfigParam };
+    return { thinking: { type: 'between_tools' as 'disabled' } };
   }
   if (model.startsWith('claude-haiku-5-5')) return { thinking: { type: 'disabled' } };
   return {};
