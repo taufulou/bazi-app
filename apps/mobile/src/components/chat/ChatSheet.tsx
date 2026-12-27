@@ -314,7 +314,10 @@ export default function ChatSheet({
       <ExtendDialog
         visible={dialogKey === 'extend_standard' || dialogKey === 'near_cap_warning'}
         isPurchasing={session.isPurchasingExtension}
-        allowanceInfo={{ messagesUntilHardCap: Math.max(0, CHAT_SESSION_HARD_CAP_MESSAGES - session.messageCount) }}
+        allowanceInfo={{
+          hasMessages: session.messageCount > 0,
+          messagesUntilHardCap: Math.max(0, CHAT_SESSION_HARD_CAP_MESSAGES - session.messageCount),
+        }}
         onConfirm={confirmExtension}
         onCancel={() => {
           setDialogKey(null);

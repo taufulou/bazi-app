@@ -39,6 +39,7 @@ jest.mock('expo-router', () => {
     useLocalSearchParams: () => ({}),
     useSearchParams: () => ({}),
     usePathname: () => '/',
+    useFocusEffect: noop,
     Link: Passthrough,
     Redirect: () => null,
     Stack,

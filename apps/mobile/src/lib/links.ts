@@ -19,3 +19,6 @@ export const TERMS_URL = `${SITE_URL}/terms`;
  */
 export const SUPPORT_EMAIL = 'TAPPER.FUN@gmail.com';
 export const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}`;
+
+/** The store, opened on its credit packs instead of the plans. */
+export const STORE_CREDITS = { pathname: '/store', params: { tab: 'credits' } } as const;

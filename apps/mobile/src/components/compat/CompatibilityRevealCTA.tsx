@@ -25,6 +25,8 @@ interface Props {
   creditCost?: number;
   /** Current balance — drives the insufficient-credits state. */
   userCredits?: number;
+  /** Where 「購買點數」 goes when the balance is short. */
+  onBuyCredits?: () => void;
 }
 
 const FEATURES = [
@@ -48,6 +50,7 @@ export default function CompatibilityRevealCTA({
   genderB = 'female',
   creditCost = 3,
   userCredits,
+  onBuyCredits,
 }: Props) {
   const zh = useZh();
   // Only gate when we actually know the balance — an unknown balance must not
@@ -106,16 +109,18 @@ export default function CompatibilityRevealCTA({
       <Pressable
         style={[
           styles.revealBtn,
-          (isRevealing || insufficientCredits) && styles.revealBtnDisabled,
+          (isRevealing || (insufficientCredits && !onBuyCredits)) && styles.revealBtnDisabled,
         ]}
-        onPress={onReveal}
-        disabled={isRevealing || insufficientCredits}
+        onPress={insufficientCredits && onBuyCredits ? onBuyCredits : onReveal}
+        disabled={isRevealing || (insufficientCredits && !onBuyCredits)}
         accessibilityRole="button"
       >
         <Text style={styles.revealBtnText}>
           {isRevealing
             ? zh('載入中…')
-            : zh(`解鎖完整報告 · ${creditCost} 點`)}
+            : insufficientCredits && onBuyCredits
+              ? zh('購買點數')
+              : zh(`解鎖完整報告 · ${creditCost} 點`)}
         </Text>
       </Pressable>
       <Text style={styles.paidNote}>

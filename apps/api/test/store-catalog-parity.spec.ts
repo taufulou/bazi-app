@@ -33,6 +33,27 @@ describe('store catalog: credits shown = credits granted', () => {
     expect(read('packages/shared/src/constants.ts')).toMatch(new RegExp(`\\b${slug}: \\{[^}]*readingsPerMonth: ${credits},`));
   });
 
+  it("the app's plan cards say what the pricing page says", () => {
+    const app = read('apps/mobile/src/lib/store-products.ts');
+    const web = read('apps/web/app/pricing/page.tsx');
+    for (const slug of Object.keys(MONTHLY)) {
+      const plan = web.split(`key: "${slug}",`)[1] ?? '';
+      const description = plan.match(/description: "([^"]+)"/)?.[1];
+      expect(description).toBeTruthy();
+      expect(app).toContain(`${slug.toUpperCase()}: '${description}'`);
+    }
+    const block = /MEMBER_FEATURES[^=]*= \[([^\]]+)\]/;
+    const lines = (src: string) => [...(src.match(block)?.[1] ?? '').matchAll(/["']([^"']+)["']/g)].map((m) => m[1]);
+    expect(lines(app)).toHaveLength(2);
+    expect(lines(web)).toEqual(lines(app));
+  });
+
+  it('the app shows the size each App Store pack grants', () => {
+    const app = read('apps/mobile/src/lib/store-products.ts');
+    const shown = [...app.matchAll(/'com\.tianming\.app\.credits\.(\d+)': (\d+),/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    expect(shown).toEqual(PACKS.map((p) => [p.credits, p.credits]));
+  });
+
   it('the pricing comparison table states the same credits', () => {
     const [b, p, m] = Object.values(MONTHLY);
     expect(read('apps/web/app/pricing/page.tsx')).toContain(`["每月點數", false, "${b} 點", "${p} 點", "${m} 點"]`);

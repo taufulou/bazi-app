@@ -15,7 +15,7 @@ import { streamCompatibilityReading } from '../../lib/readings-api';
 jest.mock('expo-router', () => {
   const router = { push: jest.fn(), replace: jest.fn(), setParams: jest.fn(), back: jest.fn() };
   const params = { id: 'cmp_1' };
-  return { useRouter: () => router, useLocalSearchParams: () => params };
+  return { useRouter: () => router, useLocalSearchParams: () => params, useFocusEffect: () => {} };
 });
 jest.mock('@clerk/clerk-expo', () => ({
   useAuth: () => ({ getToken: jest.fn().mockResolvedValue('tok') }),

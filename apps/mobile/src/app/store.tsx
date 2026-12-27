@@ -1,5 +1,7 @@
 /**
- * 購買點數與方案 — the in-app store (credit packs + subscription tiers).
+ * 購買點數與方案 — the in-app store. The website's two pages (/pricing and /store)
+ * as two tabs: 訂閱方案 and 購買點數, in the same card design. `?tab=credits` opens
+ * the packs (used wherever the app says 購買點數).
  *
  * Products + prices come from RevenueCat offerings (the store is the source of
  * truth for price/period). A purchase is kicked off client-side; the RC webhook
@@ -13,10 +15,11 @@
  * NOTE: react-native-purchases is a native module — the dev client must be
  * rebuilt after install before this screen runs on-device.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
+  Pressable,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
@@ -24,8 +27,11 @@ import {
   Linking,
   Alert,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { useAuth } from '@clerk/clerk-expo';
+import { useLocalSearchParams } from 'expo-router';
+import { Check, Gem } from 'lucide-react-native';
 import type { PurchasesOffering, PurchasesPackage } from 'react-native-purchases';
 import { colors, spacing, fontSize, radius, shadows, text as T } from '../theme';
 import { useZh } from '../lib/language';
@@ -33,7 +39,9 @@ import { getUserProfile, getWebMembership, type SubscriptionTier, type WebMember
 import { PRIVACY_URL, TERMS_URL } from '../lib/links';
 import { userMessage } from '../lib/user-message';
 import { TIER_LABELS } from '../components/home/CreditBadge';
-import { monthlyCreditsFor, periodLabel, periodSuffix } from '../lib/store-products';
+import { bestValueProductId, sortPlans } from '../lib/store-products';
+import PlanCard from '../components/store/PlanCard';
+import PackCard from '../components/store/PackCard';
 import {
   isPurchasesSupported,
   configurePurchases,
@@ -48,12 +56,32 @@ const STORE_ACCOUNT_SETTINGS = Platform.OS === 'ios' ? 'Apple ID 帳戶設定' :
 const POLL_INTERVAL_MS = 2000;
 const POLL_TIMEOUT_MS = 30000;
 
+/** What a free account can already do (the website's 免費體驗 section). */
+const FREE_FEATURES = [
+  '四柱排盤',
+  '日運、月運、年運（當期）',
+  'AI 命理師對話（以點數使用）',
+  '深入解讀與感情合盤（以點數解鎖）',
+];
+
+/** From this width (iPhone Duo opened) cards sit side by side, as on the website. */
+const WIDE = 700;
+
+type StoreTab = 'plans' | 'credits';
 type LoadState = 'loading' | 'unsupported' | 'empty' | 'ready' | 'error';
 
 export default function StoreScreen() {
   const { getToken, userId, isSignedIn } = useAuth();
   const zh = useZh();
 
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<StoreTab>(params.tab === 'credits' ? 'credits' : 'plans');
+  const wide = useWindowDimensions().width >= WIDE;
+  const scrollRef = useRef<ScrollView>(null);
+  const switchTab = (next: StoreTab) => {
+    setTab(next);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
   const [state, setState] = useState<LoadState>('loading');
   const [offering, setOffering] = useState<PurchasesOffering | null>(null);
   const [credits, setCredits] = useState<number | null>(null);
@@ -208,95 +236,163 @@ export default function StoreScreen() {
     );
   }
 
-  const subs = offering?.availablePackages.filter((p) => p.product.productCategory === 'SUBSCRIPTION') ?? [];
+  const allSubs = offering?.availablePackages.filter((p) => p.product.productCategory === 'SUBSCRIPTION') ?? [];
+  const subs = wide ? allSubs : sortPlans(allSubs, (p) => p.product.identifier);
   const packs = offering?.availablePackages.filter((p) => p.product.productCategory !== 'SUBSCRIPTION') ?? [];
+  const bestValue = bestValueProductId(packs.map((p) => ({ id: p.product.identifier, price: p.product.price })));
+  const perRow = wide ? 4 : 2;
+  const packRows = packs.flatMap((_, i) => (i % perRow === 0 ? [packs.slice(i, i + perRow)] : []));
+  const ready = state === 'ready';
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Balance */}
-      <View style={styles.balanceCard}>
-        <Text style={styles.balanceLabel}>{zh('目前點數')}</Text>
-        <Text style={styles.balanceValue}>{credits ?? '—'}</Text>
-        {tier !== 'FREE' ? <Text style={styles.tierBadge}>{tierLabel(zh, tier)}</Text> : null}
-      </View>
+    <View style={styles.container}>
+      <ScrollView ref={scrollRef} style={styles.container} contentContainerStyle={styles.content}>
+        {/* Balance */}
+        <View style={styles.balanceCard}>
+          <Text style={styles.balanceLabel}>{zh('目前點數')}</Text>
+          <Text style={styles.balanceValue}>
+            {credits ?? '—'}
+            <Text style={styles.balanceUnit}> {zh('點')}</Text>
+          </Text>
+          {tier !== 'FREE' ? <Text style={styles.tierBadge}>{tierLabel(zh, tier)}</Text> : null}
+        </View>
 
-      {state === 'unsupported' || state === 'error' || state === 'empty' ? (
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyTitle}>{zh('目前無法載入商店項目')}</Text>
-          <Text style={styles.emptyBody}>{zh('請檢查網路連線後重試。')}</Text>
-          <TouchableOpacity style={styles.secondaryBtn} onPress={() => void load()} accessibilityRole="button">
-            <Text style={styles.secondaryBtnText}>{zh('重試')}</Text>
+        {!ready ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>{zh('目前無法載入商店項目')}</Text>
+            <Text style={styles.emptyBody}>{zh('請檢查網路連線後重試。')}</Text>
+            <TouchableOpacity style={styles.secondaryBtn} onPress={() => void load()} accessibilityRole="button">
+              <Text style={styles.secondaryBtnText}>{zh('重試')}</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <>
+            <View style={styles.tabs} accessibilityRole="tablist">
+              {(['plans', 'credits'] as const).map((key) => (
+                <Pressable
+                  key={key}
+                  style={[styles.tab, tab === key && styles.tabActive]}
+                  onPress={() => switchTab(key)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: tab === key }}
+                >
+                  <Text style={[styles.tabText, tab === key && styles.tabTextActive]}>
+                    {zh(key === 'plans' ? '訂閱方案' : '購買點數')}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {tab === 'plans' ? (
+              <>
+                <View style={styles.header}>
+                  <Text style={styles.title}>{zh('選擇您的方案')}</Text>
+                  <Text style={styles.subtitle}>{zh('從免費排盤到深入解讀，找到最適合您的方案')}</Text>
+                </View>
+                {subs.length > 0 ? (
+                  <View style={[styles.plans, wide && styles.plansWide]}>
+                    {subs.map((pkg) => (
+                      <PlanCard
+                        key={pkg.identifier}
+                        pkg={pkg}
+                        currentTier={tier}
+                        onWebsite={!!webMembership}
+                        sideBySide={wide}
+                        busy={busyPackageId === pkg.identifier}
+                        disabled={!!busyPackageId}
+                        onSubscribe={() => void handlePurchase(pkg)}
+                        onManage={() => void openManageSubscriptions()}
+                      />
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={styles.subtitle}>{zh('目前沒有可用的訂閱方案')}</Text>
+                )}
+
+                {/* App Store 3.1.2 / Google Play: beside the plans, not at the page foot. */}
+                {subs.length > 0 ? (
+                  <Text style={styles.compliance}>
+                    {zh('訂閱為自動續訂，除非於當期結束前至少 24 小時取消，否則將自動續期並扣款。您可於 ')}
+                    {zh(STORE_ACCOUNT_SETTINGS)}
+                    {zh(' 中管理或取消訂閱。')}
+                  </Text>
+                ) : null}
+
+                <View style={styles.freeCard}>
+                  <Text style={styles.freeTitle}>{zh('免費體驗')}</Text>
+                  <Text style={styles.freeSubtitle}>{zh('無需付費，即可體驗基礎八字分析功能')}</Text>
+                  {FREE_FEATURES.map((f) => (
+                    <View key={f} style={styles.freeRow}>
+                      <Check size={16} strokeWidth={2.5} color={colors.successText} />
+                      <Text style={styles.freeText}>{zh(f)}</Text>
+                    </View>
+                  ))}
+                </View>
+
+                {packs.length > 0 ? (
+                  <Pressable style={styles.creditsCta} onPress={() => switchTab('credits')} accessibilityRole="button">
+                    <Gem size={24} strokeWidth={1.75} color={colors.red} />
+                    <View style={styles.creditsCtaText}>
+                      <Text style={styles.creditsCtaTitle}>{zh('只需要點數？')}</Text>
+                      <Text style={styles.creditsCtaDesc}>{zh('不想訂閱也能使用，直接購買點數')}</Text>
+                    </View>
+                    <Text style={styles.creditsCtaLink}>{zh('購買點數')}</Text>
+                  </Pressable>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <View style={styles.header}>
+                  <Text style={styles.title}>{zh('購買點數')}</Text>
+                  <Text style={styles.subtitle}>{zh('選擇最適合您的點數套餐，大量購買更優惠')}</Text>
+                </View>
+                {packRows.map((row) => (
+                  <View key={row[0].identifier} style={styles.packRow}>
+                    {row.map((pkg) => (
+                      <PackCard
+                        key={pkg.identifier}
+                        pkg={pkg}
+                        bestValue={pkg.product.identifier === bestValue}
+                        busy={busyPackageId === pkg.identifier}
+                        disabled={!!busyPackageId}
+                        onBuy={() => void handlePurchase(pkg)}
+                      />
+                    ))}
+                    {/* Keeps a short last row in line with the one above. */}
+                    {Array.from({ length: perRow - row.length }, (_, i) => (
+                      <View key={i} style={styles.packSpacer} />
+                    ))}
+                  </View>
+                ))}
+                <Text style={styles.packNote}>{zh('點數購買後立即加入帳戶，永不過期。')}</Text>
+              </>
+            )}
+
+            <TouchableOpacity
+              style={styles.secondaryBtn}
+              onPress={() => void handleRestore()}
+              accessibilityRole="button"
+              disabled={syncing}
+            >
+              <Text style={styles.secondaryBtnText}>{zh('恢復購買')}</Text>
+            </TouchableOpacity>
+          </>
+        )}
+
+        <View style={styles.legalRow}>
+          <TouchableOpacity onPress={() => void Linking.openURL(TERMS_URL)} accessibilityRole="link">
+            <Text style={styles.legalLink}>{zh('使用條款')}</Text>
+          </TouchableOpacity>
+          <Text style={styles.legalDot}>·</Text>
+          <TouchableOpacity onPress={() => void Linking.openURL(PRIVACY_URL)} accessibilityRole="link">
+            <Text style={styles.legalLink}>{zh('隱私政策')}</Text>
           </TouchableOpacity>
         </View>
-      ) : (
-        <>
-          {subs.length > 0 ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>{zh('訂閱方案')}</Text>
-              {subs.map((pkg) => (
-                <PackageRow
-                  key={pkg.identifier}
-                  pkg={pkg}
-                  membership
-                  cta={zh('訂閱')}
-                  busy={busyPackageId === pkg.identifier}
-                  disabled={!!busyPackageId}
-                  onPress={() => void handlePurchase(pkg)}
-                />
-              ))}
-            </View>
-          ) : null}
 
-          {packs.length > 0 ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>{zh('點數包')}</Text>
-              {packs.map((pkg) => (
-                <PackageRow
-                  key={pkg.identifier}
-                  pkg={pkg}
-                  cta={zh('購買')}
-                  busy={busyPackageId === pkg.identifier}
-                  disabled={!!busyPackageId}
-                  onPress={() => void handlePurchase(pkg)}
-                />
-              ))}
-            </View>
-          ) : null}
+        <Text style={styles.disclaimer}>{zh('本服務僅供參考與娛樂用途，不構成任何專業建議')}</Text>
+      </ScrollView>
 
-          <TouchableOpacity style={styles.secondaryBtn} onPress={() => void handleRestore()} accessibilityRole="button" disabled={syncing}>
-            <Text style={styles.secondaryBtnText}>{zh('恢復購買')}</Text>
-          </TouchableOpacity>
-
-          {tier !== 'FREE' ? (
-            <TouchableOpacity style={styles.linkRow} onPress={() => void openManageSubscriptions()} accessibilityRole="button">
-              <Text style={styles.linkText}>{zh('管理訂閱')}</Text>
-            </TouchableOpacity>
-          ) : null}
-        </>
-      )}
-
-      {/* Compliance copy (App Store 3.1.2 / Google Play) */}
-      {subs.length > 0 ? (
-        <Text style={styles.compliance}>
-          {zh('訂閱為自動續訂，除非於當期結束前至少 24 小時取消，否則將自動續期並扣款。您可於')}
-          {zh(STORE_ACCOUNT_SETTINGS)}
-          {zh('中管理或取消訂閱。')}
-        </Text>
-      ) : null}
-      <View style={styles.legalRow}>
-        <TouchableOpacity onPress={() => void Linking.openURL(TERMS_URL)} accessibilityRole="link">
-          <Text style={styles.legalLink}>{zh('使用條款')}</Text>
-        </TouchableOpacity>
-        <Text style={styles.legalDot}>·</Text>
-        <TouchableOpacity onPress={() => void Linking.openURL(PRIVACY_URL)} accessibilityRole="link">
-          <Text style={styles.legalLink}>{zh('隱私政策')}</Text>
-        </TouchableOpacity>
-      </View>
-
-      <Text style={styles.disclaimer}>
-        {zh('本服務僅供參考與娛樂用途，不構成任何專業建議')}
-      </Text>
-
+      {/* Over the visible screen, not the scrolled content. */}
       {syncing ? (
         <View style={styles.syncOverlay} pointerEvents="none">
           <View style={styles.syncBox}>
@@ -305,58 +401,6 @@ export default function StoreScreen() {
           </View>
         </View>
       ) : null}
-    </ScrollView>
-  );
-}
-
-function PackageRow({
-  pkg,
-  cta,
-  busy,
-  disabled,
-  onPress,
-  membership = false,
-}: {
-  pkg: PurchasesPackage;
-  cta: string;
-  busy: boolean;
-  disabled: boolean;
-  onPress: () => void;
-  /** Membership rows add the period and credits per month (1C item 8). */
-  membership?: boolean;
-}) {
-  const zh = useZh();
-  const period = pkg.product.subscriptionPeriod;
-  const credits = membership ? monthlyCreditsFor(pkg.product.identifier) : null;
-  return (
-    <View style={styles.pkgRow}>
-      <View style={styles.pkgInfo}>
-        <Text style={styles.pkgTitle}>{pkg.product.title}</Text>
-        {membership ? (
-          <Text style={styles.pkgDesc}>
-            {zh(periodLabel(period))}
-            {credits !== null ? ` · ${zh('每月')} ${credits} ${zh('點')}` : ''}
-          </Text>
-        ) : pkg.product.description ? (
-          <Text style={styles.pkgDesc}>{pkg.product.description}</Text>
-        ) : null}
-      </View>
-      <TouchableOpacity
-        style={[styles.buyBtn, disabled && styles.buyBtnDisabled]}
-        onPress={onPress}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityLabel={`${cta} ${pkg.product.title}`}
-      >
-        {busy ? (
-          <ActivityIndicator color="#fff" size="small" />
-        ) : (
-          <Text style={styles.buyBtnText}>
-            {pkg.product.priceString}
-            {membership ? zh(periodSuffix(period)) : ''}
-          </Text>
-        )}
-      </TouchableOpacity>
     </View>
   );
 }
@@ -368,36 +412,93 @@ function tierLabel(zh: (s: string) => string, tier: SubscriptionTier): string {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bgPrimary },
-  content: { padding: spacing.xl, gap: spacing.lg },
+  content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgPrimary },
-  balanceCard: { backgroundColor: colors.bgCard, borderRadius: radius.lg, padding: spacing.xl, alignItems: 'center', gap: spacing.xs, ...shadows.warm },
-  balanceLabel: { fontSize: fontSize.sm, color: colors.textSecondary },
-  balanceValue: { fontSize: 40, fontWeight: '800', color: colors.red },
+  balanceCard: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    columnGap: spacing.md,
+    backgroundColor: colors.bgCard,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    ...shadows.warm,
+  },
+  balanceLabel: { ...T.bodyTight, color: colors.textSecondary },
+  balanceValue: { fontSize: 28, lineHeight: 36, fontWeight: '800', color: colors.textAccent, fontVariant: ['tabular-nums'] },
+  balanceUnit: { ...T.bodyTight, fontWeight: '600', color: colors.textSecondary },
   // metalText, not gold: colors.gold is 2.38:1 on the white balance card — the
   // theme marks it decorative-only. metalText is the AA-safe cut at 5.11:1.
   tierBadge: { ...T.bodyTight, color: colors.metalText, fontWeight: '700' },
-  section: { gap: spacing.sm },
-  sectionTitle: { fontSize: fontSize.base, fontWeight: '700', color: colors.textAccent },
-  pkgRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, backgroundColor: colors.bgCard, borderRadius: radius.md, padding: spacing.lg, borderWidth: 1, borderColor: colors.borderLight },
-  pkgInfo: { flex: 1, gap: 2 },
-  pkgTitle: { fontSize: fontSize.base, fontWeight: '600', color: colors.textPrimary },
-  pkgDesc: { fontSize: fontSize.sm, color: colors.textSecondary },
-  buyBtn: { minWidth: 88, alignItems: 'center', backgroundColor: colors.red, borderRadius: radius.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
-  buyBtnDisabled: { opacity: 0.5 },
-  buyBtnText: { color: '#fff', fontWeight: '700', fontSize: fontSize.sm },
-  secondaryBtn: { alignItems: 'center', paddingVertical: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderMedium, backgroundColor: colors.bgCard },
+  tabs: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(212,160,23,0.14)',
+  },
+  tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm + 1 },
+  tabActive: { backgroundColor: colors.bgCard, ...shadows.warm },
+  tabText: { ...T.bodyTight, fontWeight: '600', color: colors.textSecondary },
+  tabTextActive: { color: colors.textAccent, fontWeight: '700' },
+  header: { alignItems: 'center', gap: spacing.xs, marginTop: spacing.sm },
+  title: { ...T.title, color: colors.textAccent, textAlign: 'center' },
+  subtitle: { ...T.bodyTight, color: colors.textSecondary, textAlign: 'center' },
+  // The gap leaves room for a badge that sits on the next card's top edge.
+  plans: { gap: spacing.xl, marginTop: spacing.md },
+  plansWide: { flexDirection: 'row', gap: spacing.lg },
+  freeCard: {
+    gap: spacing.sm,
+    padding: spacing.lg2,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.borderMedium,
+    backgroundColor: colors.bgSecondary,
+  },
+  freeTitle: { ...T.section, color: colors.textAccent },
+  freeSubtitle: { ...T.bodyTight, color: colors.textSecondary, marginBottom: spacing.xs },
+  freeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  freeText: { ...T.bodyTight, flex: 1, color: colors.textPrimary },
+  creditsCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    backgroundColor: colors.bgCard,
+    ...shadows.warm,
+  },
+  creditsCtaText: { flex: 1 },
+  creditsCtaTitle: { ...T.subsection, color: colors.textPrimary },
+  creditsCtaDesc: { ...T.meta, color: colors.textSecondary },
+  creditsCtaLink: { ...T.bodyTight, fontWeight: '700', color: colors.textAccent },
+  packRow: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.sm },
+  packSpacer: { flex: 1 },
+  packNote: { ...T.meta, color: colors.textSecondary, textAlign: 'center' },
+  secondaryBtn: {
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xl,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.borderMedium,
+    backgroundColor: colors.bgCard,
+  },
   secondaryBtnText: { fontSize: fontSize.base, fontWeight: '600', color: colors.textPrimary },
-  linkRow: { alignItems: 'center', paddingVertical: spacing.sm },
-  linkText: { fontSize: fontSize.sm, color: colors.textAccent, fontWeight: '600' },
   emptyCard: { backgroundColor: colors.bgCard, borderRadius: radius.lg, padding: spacing.xl, gap: spacing.sm, alignItems: 'center', ...shadows.warm },
   emptyTitle: { fontSize: fontSize.lg, fontWeight: '700', color: colors.textPrimary },
-  emptyBody: { fontSize: fontSize.sm, color: colors.textSecondary, textAlign: 'center', lineHeight: 22 },
-  compliance: { fontSize: fontSize.xs, color: colors.textMuted, lineHeight: 18 },
+  emptyBody: { ...T.bodyTight, color: colors.textSecondary, textAlign: 'center' },
+  compliance: { ...T.caption, color: colors.textMuted },
   legalRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.sm },
-  legalLink: { fontSize: fontSize.xs, color: colors.textAccent },
+  legalLink: { ...T.caption, color: colors.textAccent },
   legalDot: { color: colors.textMuted },
-  disclaimer: { fontSize: fontSize.xs, color: colors.textMuted, textAlign: 'center', marginTop: spacing.sm },
+  disclaimer: { ...T.caption, color: colors.textMuted, textAlign: 'center' },
   syncOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.15)' },
   syncBox: { backgroundColor: colors.bgCard, borderRadius: radius.lg, padding: spacing.xl, alignItems: 'center', gap: spacing.sm, ...shadows.warm },
-  syncText: { fontSize: fontSize.sm, color: colors.textPrimary },
+  syncText: { ...T.bodyTight, color: colors.textPrimary },
 });

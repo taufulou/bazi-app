@@ -91,8 +91,8 @@ export default function CompatibilityScoreRevealV2({
   const textColor = scoreTextColor(score);  // anything read as text
   const offset = CIRC * (1 - displayScore / 100);
 
-  const sweetness = romancePA?.postMarriageQuality?.sweetness?.score ?? 50;
-  const stability = romancePA?.postMarriageQuality?.stability?.score ?? 50;
+  const sweetness = romancePA?.postMarriageQuality?.sweetness?.score;
+  const stability = romancePA?.postMarriageQuality?.stability?.score;
   const crisisLevel =
     romancePA?.combinedCrisis?.destructiveLevel ?? romancePA?.combinedCrisis?.overallLevel ?? '';
 
@@ -103,15 +103,19 @@ export default function CompatibilityScoreRevealV2({
         ? `從${nameA}和${nameB}的八字命盤來看，兩人的配對有優勢也有挑戰，需要用心經營。`
         : `從${nameA}和${nameB}的八字命盤來看，兩人在某些方面存在差異，但這不代表沒有幸福的可能。`;
 
-  const qualityLine =
-    sweetness >= 80 && stability >= 80
+  // Never a stand-in number: a missing score shows 「—」 and says nothing about it.
+  const known = sweetness !== undefined && stability !== undefined;
+  const qualityLine = !known
+    ? ''
+    : sweetness >= 80 && stability >= 80
       ? '婚後相處品質相當高，兩人能感受到幸福和安全感。'
       : sweetness >= 60 || stability >= 60
         ? '婚後有一定的相處基礎，但需要雙方共同用心經營。'
         : '婚後需要較多的包容和磨合，建議提前了解彼此的差異。';
 
-  const crisisLine =
-    crisisLevel === '輕微' || crisisLevel === '良好'
+  const crisisLine = !crisisLevel
+    ? ''
+    : crisisLevel === '輕微' || crisisLevel === '良好'
       ? '合婚危機等級較低，這是長久穩定的好基礎。'
       : crisisLevel === '中等'
         ? '存在一些需要注意的合婚風險，但只要雙方願意溝通，都可以化解。'
@@ -121,10 +125,11 @@ export default function CompatibilityScoreRevealV2({
   // Mirrors scoreTextColor's bands (including the ≥55 rung) so a 60 doesn't read
   // as the 40–55 amber. `colors.error` is 3.30:1 and these render at 18pt/800 —
   // below the large-text threshold, so AA needs 4.5:1.
-  const metricTone = (v: number) =>
-    v >= 70 ? colors.successText : v >= 55 ? colors.metalText : v >= 40 ? colors.cautionText : colors.errorText;
-  const crisisTone =
-    crisisLevel === '輕微' || crisisLevel === '良好'
+  const metricTone = (v: number | undefined) =>
+    v === undefined ? colors.textMuted : v >= 70 ? colors.successText : v >= 55 ? colors.metalText : v >= 40 ? colors.cautionText : colors.errorText;
+  const crisisTone = !crisisLevel
+    ? colors.textMuted
+    : crisisLevel === '輕微' || crisisLevel === '良好'
       ? colors.successText
       : crisisLevel === '中等'
         ? colors.cautionText
@@ -189,11 +194,13 @@ export default function CompatibilityScoreRevealV2({
         <Text style={styles.masterNoteTitle}>{zh('老師寄語')}</Text>
         <Text style={styles.masterNoteSummary}>{zh(opening)}</Text>
         <View style={styles.metricsRow}>
-          <Metric zh={zh} label="甜蜜度" value={`${sweetness}`} suffix="分" color={metricTone(sweetness)} />
-          <Metric zh={zh} label="穩定度" value={`${stability}`} suffix="分" color={metricTone(stability)} />
+          <Metric zh={zh} label="甜蜜度" value={`${sweetness ?? '—'}`} suffix={sweetness === undefined ? undefined : '分'} color={metricTone(sweetness)} />
+          <Metric zh={zh} label="穩定度" value={`${stability ?? '—'}`} suffix={stability === undefined ? undefined : '分'} color={metricTone(stability)} />
           <Metric zh={zh} label="危機等級" value={crisisLevel || '—'} color={crisisTone} />
         </View>
-        <Text style={styles.masterNoteEncouragement}>{zh(qualityLine + crisisLine)}</Text>
+        {qualityLine || crisisLine ? (
+          <Text style={styles.masterNoteEncouragement}>{zh(qualityLine + crisisLine)}</Text>
+        ) : null}
         <Text style={styles.masterNoteFooter}>
           {zh('以下為詳細的逐項分析，幫助你們更深入了解彼此的感情特質和相處模式。')}
         </Text>

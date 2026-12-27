@@ -2,6 +2,7 @@ import { useMemo, useState, useEffect, useRef } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView, ActivityIndicator, useWindowDimensions } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors, radius, spacing, fonts, surfaces, text as T } from '../theme';
 import { useSideInsets } from '../lib/side-insets';
@@ -175,6 +176,7 @@ export default function BaziChart({
   visibleSections,
 }: BaziChartProps) {
   const zh = useZh();
+  const router = useRouter();
   const revealing = visibleSections !== undefined;
   const isVisible = (n: number) => visibleSections === undefined || visibleSections > n;
   const [selected, setSelected] = useState<ElementClickInfo | null>(null);
@@ -799,6 +801,10 @@ export default function BaziChart({
         fourPillars={fourPillars}
         isSubscriber={isSubscriber}
         gender={gender}
+        onUnlock={() => {
+          setSheetOpen(false);
+          router.push('/store');
+        }}
       />
     </View>
   );

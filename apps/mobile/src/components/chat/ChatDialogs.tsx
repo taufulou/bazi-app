@@ -3,7 +3,7 @@
  * dialog-copy.ts). The parent shows these conditionally via `visible`.
  *
  * Exports:
- *   - ExtendDialog      — credit-extension prompt («支付 1 點數繼續»).
+ *   - ExtendDialog      — credit prompt («支付 1 點»), before the first message too.
  *   - HardCapDialog     — 30-message hard cap → start a new session.
  *   - RefuseLimitDialog — «超出範圍提醒» off-topic-refuse warning.
  *
@@ -96,6 +96,8 @@ function DialogBtn({
 export interface ExtendAllowanceInfo {
   /** Messages remaining before the 30-message hard cap. */
   messagesUntilHardCap?: number;
+  /** False when this conversation has no messages yet: nothing was «used up». */
+  hasMessages?: boolean;
   /** Paid messages granted per extension (usually 10). */
   paidMessagesAllowance?: number;
 }
@@ -115,23 +117,24 @@ export function ExtendDialog({
 }) {
   const zh = useZh();
   const remaining = allowanceInfo?.messagesUntilHardCap;
+  const started = allowanceInfo?.hasMessages ?? true;
   return (
     <DialogShell visible={visible} onRequestClose={onCancel}>
-      <Text style={styles.title}>{zh('此對話的免費訊息已用完')}</Text>
+      <Text style={styles.title}>{zh(started ? '此對話的訊息已用完' : '開始與 AI 命理師對話')}</Text>
       <View style={styles.body}>
-        <Text style={styles.bodyLine}>{zh('支付 1 點數可繼續對話 10 則')}</Text>
+        <Text style={styles.bodyLine}>{zh(started ? '支付 1 點，可繼續對話 10 則' : '支付 1 點，可對話 10 則')}</Text>
         <Text style={styles.bodyLine}>{zh('此對話最多可進行至第 30 則')}</Text>
-        {typeof remaining === 'number' && remaining > 0 ? (
+        {started && typeof remaining === 'number' && remaining > 0 ? (
           <Text style={styles.bodyHint}>
             {zh('此對話最多可再進行')} {remaining} {zh('則')}
           </Text>
         ) : null}
       </View>
       <View style={styles.actions}>
-        <DialogBtn label={zh('結束此對話')} disabled={isPurchasing} onPress={onCancel} />
+        <DialogBtn label={zh(started ? '結束此對話' : '取消')} disabled={isPurchasing} onPress={onCancel} />
         <DialogBtn
           primary
-          label={zh('支付 1 點數繼續')}
+          label={zh('支付 1 點')}
           busy={isPurchasing}
           onPress={onConfirm}
         />

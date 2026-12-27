@@ -39,7 +39,9 @@ export default function InlineAskCard({ readingType, sectionKey, fortuneScope, o
       >
         <MessageCircle size={15} strokeWidth={2} color={colors.red} />
         <Text style={styles.title}>
+          {/* Own line for the link: on one line it wraps a single character. */}
           {zh('這段想了解更多？')}
+          {'\n'}
           <Text style={onOpenChat ? styles.titleCta : styles.titleCtaPlain}>{zh('AI 命理師深入解答')}</Text>
         </Text>
       </Pressable>

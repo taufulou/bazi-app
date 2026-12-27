@@ -109,7 +109,7 @@ export interface UseChatSessionReturn {
   /** Buy a 10-message paid allowance for the current session. */
   purchaseExtension: () => Promise<{ paidMessagesAllowance: number }>;
   /** True while a purchaseExtension() call is in flight (T6 fix). UI must
-   *  use this to disable the «支付 1 點數繼續» button so rapid double-clicks
+   *  use this to disable the «支付 1 點» button so rapid double-clicks
    *  don't enqueue a second request. Backend has its own Redis SETNX
    *  defense, but disabling at the source eliminates the user-visible race
    *  (concurrent click → second call gets EXTEND_IN_PROGRESS error toast). */

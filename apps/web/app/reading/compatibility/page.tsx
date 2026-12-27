@@ -852,7 +852,8 @@ export default function CompatibilityPage() {
         const profileBBirthDate = compatData?.profileB?.birthDate;
         // V7-E: Prefer blendedScore for V2 romance
         const romancePA = calcData?.romancePreAnalysis;
-        const displayScore = romancePA?.blendedScore ?? calcData?.adjustedScore ?? calcData?.overallScore ?? 0;
+        const score: number | undefined = romancePA?.blendedScore ?? calcData?.adjustedScore ?? calcData?.overallScore;
+        const displayScore = score ?? 0;
         const displayLabel = romancePA?.blendedLabel ?? calcData?.label ?? '';
         return (
         <>
@@ -948,18 +949,21 @@ export default function CompatibilityPage() {
             return (
             <div className={styles.v2SectionsContainer}>
               {/* V7-G: Combined score reveal + badges + 老師寄語 (post-paywall) */}
-              <CompatibilityScoreRevealV2
-                score={displayScore}
-                label={displayLabel}
-                scoreBreakdown={romancePA?.scoreBreakdown}
-                nameA={nameA}
-                nameB={nameB}
-                peachBlossomCountA={romancePA?.peachBlossomCountA ?? 0}
-                peachBlossomCountB={romancePA?.peachBlossomCountB ?? 0}
-                spouseStarCountA={romancePA?.spouseStarCountA ?? 0}
-                spouseStarCountB={romancePA?.spouseStarCountB ?? 0}
-                romancePA={romancePA}
-              />
+              {/* Withheld until paid, so just after 解鎖 it is still on its way. */}
+              {score !== undefined && (
+                <CompatibilityScoreRevealV2
+                  score={displayScore}
+                  label={displayLabel}
+                  scoreBreakdown={romancePA?.scoreBreakdown}
+                  nameA={nameA}
+                  nameB={nameB}
+                  peachBlossomCountA={romancePA?.peachBlossomCountA ?? 0}
+                  peachBlossomCountB={romancePA?.peachBlossomCountB ?? 0}
+                  spouseStarCountA={romancePA?.spouseStarCountA ?? 0}
+                  spouseStarCountB={romancePA?.spouseStarCountB ?? 0}
+                  romancePA={romancePA}
+                />
+              )}
 
               {/* Unknown birth time warning — label by actual gender so it agrees
                   with the AI narrative (BUG-1, comprehensive QA 2026-06-15). */}

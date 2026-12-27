@@ -78,7 +78,8 @@ export function ElementExplanation({
   onUnlock,
 }: ElementExplanationProps) {
   const zh = useZh();
-  const side = useSidePadding();
+  // On the content, not the sheet: the divider and scroll area span the sheet.
+  const side = useSidePadding(spacing.xl);
   const [cache] = useState(() => new Map<string, ElementExplanationData>());
   const [data, setData] = useState<ElementExplanationData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -120,11 +121,11 @@ export function ElementExplanation({
     <Modal visible={isOpen} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.modalRoot}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" />
-        <View style={[styles.sheet, side]}>
+        <View style={styles.sheet}>
           <View style={styles.handleBar}>
             <View style={styles.handle} />
           </View>
-          <View style={styles.header}>
+          <View style={[styles.header, side]}>
             <View style={{ flex: 1 }}>
               <Text style={styles.headerTitle}>
                 {info ? zh(info.value) : ''}
@@ -137,7 +138,7 @@ export function ElementExplanation({
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView contentContainerStyle={[styles.content, side]}>
         {loading ? (
           <View style={styles.center}>
             <ActivityIndicator color={colors.red} />
@@ -273,7 +274,6 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.xl,
     paddingBottom: spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.ruleHair,
