@@ -26,7 +26,7 @@
  */
 import * as React from 'react';
 import HeadlinerAnchorLine from './HeadlinerAnchorLine';
-import { formatFortuneDate, friendlyExplanationFromLabel, ringTierFromLabel } from './labels';
+import { formatFortuneDate, friendlyExplanationFromLabel, ringTierFromLabel, withDayWord, type DayWord } from './labels';
 import type { DailyFortuneResponse } from '../../lib/fortune-api';
 import styles from './ShareableFortuneCard.module.css';
 import { siteHost } from '../../lib/site-url';
@@ -34,6 +34,8 @@ import { siteHost } from '../../lib/site-url';
 interface ShareableFortuneCardProps {
   data: DailyFortuneResponse;
   qrDataUrl: string;
+  /** 「今日」, or 「當日」 when the date shown isn't today (`dayWordFor`). */
+  dayWord?: DayWord;
 }
 
 const RING_RADIUS = 156;
@@ -42,7 +44,7 @@ const RING_SIZE = 360;
 const RING_CENTER = RING_SIZE / 2;
 
 const ShareableFortuneCard = React.forwardRef<HTMLDivElement, ShareableFortuneCardProps>(
-  function ShareableFortuneCard({ data, qrDataUrl }, ref) {
+  function ShareableFortuneCard({ data, qrDataUrl, dayWord = '今日' }, ref) {
     const { engineOutput, narrative, date } = data;
     const { auspiciousness, energyScore, dayGanZhi, dayTenGod, headlinerSignals, folkContent } = engineOutput;
     const clamped = Math.max(0, Math.min(100, energyScore));
@@ -51,7 +53,7 @@ const ShareableFortuneCard = React.forwardRef<HTMLDivElement, ShareableFortuneCa
     const { dateLine } = formatFortuneDate(date);
     const friendly = friendlyExplanationFromLabel(auspiciousness);
 
-    const takeaway = narrative?.daily_advice?.canTry?.[0] ?? '';
+    const takeaway = withDayWord(narrative?.daily_advice?.canTry?.[0] ?? '', dayWord);
 
     // Phase 1.5.z folk content — render 4 condensed slots on the share card.
     // Excludes 「今日忌食」 deliberately: avoid framing + 五行 reason
@@ -177,7 +179,7 @@ const ShareableFortuneCard = React.forwardRef<HTMLDivElement, ShareableFortuneCa
             )}
             {luckyFoodDisplay && (
               <div className={styles.folkSlot}>
-                <div className={styles.folkLabel}>🍃 今日宜食</div>
+                <div className={styles.folkLabel}>🍃 {dayWord}宜食</div>
                 <div className={styles.folkValue}>{luckyFoodDisplay}</div>
               </div>
             )}

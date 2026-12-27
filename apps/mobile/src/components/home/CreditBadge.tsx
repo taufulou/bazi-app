@@ -33,31 +33,32 @@ export const TIER_LABELS: Record<SubscriptionTier, string> = {
 };
 
 /**
- * Per-tier pill palette. Text/bg are theme tokens; the border rgba mirrors the web
+ * Per-tier pill palette. Text is a theme token; the border rgba mirrors the web
  * CSS 1:1 (no theme token exists for those) — same local-rgba pattern as InlineAskCard.
+ *
+ * No per-tier background: the pill sits on the home hero PICTURE, and web's 10–12%
+ * tints let it show through (blue text on orange, seen on a real phone 2026-12-27).
+ * `styles.tierBadge` gives every tier a solid white backing instead.
  */
 const TIER_STYLE: Record<
   SubscriptionTier,
-  { color: string; backgroundColor: string; borderColor: string }
+  { color: string; borderColor: string }
 > = {
   FREE: {
     color: colors.tierFreeText,
-    backgroundColor: colors.tierFreeBg,
     borderColor: 'rgba(117, 117, 117, 0.3)',
   },
   BASIC: {
     color: colors.tierBasicText,
-    backgroundColor: colors.tierBasicBg,
     borderColor: 'rgba(25, 118, 210, 0.3)',
   },
   PRO: {
     color: colors.tierProText,
-    backgroundColor: colors.tierProBg,
     borderColor: 'rgba(123, 31, 162, 0.3)',
   },
   MASTER: {
-    color: colors.tierMasterText,
-    backgroundColor: colors.tierMasterBg,
+    // tierMasterText is 3.25:1 on white, below what small type needs.
+    color: colors.metalText,
     borderColor: colors.tierMasterBorder,
   },
 };
@@ -154,10 +155,7 @@ const CreditBadge = forwardRef<CreditBadgeHandle, CreditBadgeProps>(function Cre
         accessibilityLabel={zh(`管理訂閱方案（目前：${tierLabel}）`)}
       >
         <View
-          style={[
-            styles.tierBadge,
-            { backgroundColor: tierStyle.backgroundColor, borderColor: tierStyle.borderColor },
-          ]}
+          style={[styles.tierBadge, { borderColor: tierStyle.borderColor }]}
         >
           <Text style={[styles.tierText, { color: tierStyle.color }]}>{zh(tierLabel)}</Text>
         </View>
@@ -208,6 +206,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 10,
     borderWidth: 1,
+    backgroundColor: colors.bgCard,
   },
   // 免費/基本/專業/大師 — CJK at 11 was below the readable floor. Now `meta` (13),
   // matching its twin on 我的 (`me.tsx::tierPillText`). The 💎 beside it stays at
@@ -222,7 +221,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.borderLight,
-    backgroundColor: 'rgba(212, 160, 23, 0.06)',
+    backgroundColor: colors.bgCard,
   },
   creditIcon: { fontSize: 11 },
   // The credit balance is a headline number in the app bar, not a caption.

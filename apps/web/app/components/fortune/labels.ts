@@ -120,3 +120,30 @@ export function formatFortuneDate(iso: string): FormattedFortuneDate {
     short: `${month}/${day}`,
   };
 }
+
+// ---- Which day the page is about ----
+
+/**
+ * What to call the day being shown: 「今日」 only when it really is today, else
+ * 「當日」. Members can open other dates, and "today" over tomorrow's page is wrong.
+ */
+export type DayWord = '今日' | '當日';
+
+export function dayWordFor(date: string, today: string): DayWord {
+  return date === today ? '今日' : '當日';
+}
+
+/**
+ * The same swap for text we don't write ourselves (AI prose, engine signals): every
+ * string inside `value` says 當日/當天 when the date shown isn't today. Done at
+ * display time because the text is cached per date and must read 今日 on the day.
+ */
+export function withDayWord<T>(value: T, dayWord: DayWord): T {
+  if (dayWord === '今日') return value;
+  if (typeof value === 'string') return value.replace(/今日/g, '當日').replace(/今天/g, '當天') as T;
+  if (Array.isArray(value)) return value.map((v) => withDayWord(v, dayWord)) as T;
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withDayWord(v, dayWord)])) as T;
+  }
+  return value;
+}

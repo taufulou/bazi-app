@@ -18,6 +18,7 @@ import {
   formatFortuneDate,
   friendlyExplanationFromLabel,
   ringTierFromLabel,
+  type DayWord,
 } from './labels';
 import InfoTooltip from './InfoTooltip';
 import styles from './EnergyScoreRing.module.css';
@@ -33,6 +34,8 @@ interface Props {
   dayGanZhi: string;
   /** Day ten-god (e.g. '傷官') for the small line under date */
   dayTenGod: string;
+  /** 「今日」, or 「當日」 when the date shown isn't today (`dayWordFor`). */
+  dayWord?: DayWord;
 }
 
 const RING_RADIUS = 65;
@@ -46,6 +49,7 @@ export default function EnergyScoreRing({
   date,
   dayGanZhi,
   dayTenGod,
+  dayWord = '今日',
 }: Props) {
   const clamped = Math.max(0, Math.min(100, score));
   const offset = RING_CIRC * (1 - clamped / 100);
@@ -92,7 +96,7 @@ export default function EnergyScoreRing({
             strokeLinecap="round"
           />
         </svg>
-        <div className={styles.scoreText} aria-label={`今日能量指數 ${clamped} 分`}>
+        <div className={styles.scoreText} aria-label={`${dayWord}能量指數 ${clamped} 分`}>
           <span className={styles.scoreNumber}>{clamped}</span>
           <span className={styles.scoreUnit}>能量</span>
         </div>
